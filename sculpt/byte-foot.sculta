@@ -1,0 +1,2 @@
+# One of Byte's feet: a small fuzzy bean. The app draws two and animates them.
+foot = sphere(0.3, segs=48, rings=32) | scale(1, 0.85, 0.55) | deform("noise", amount=0.02, scale=9, octaves=2, seed=5) | mat("fur", color=(0.80, 0.80, 0.80), roughness=0.9) | smooth(60)

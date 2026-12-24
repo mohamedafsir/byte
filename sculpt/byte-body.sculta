@@ -1,0 +1,8 @@
+# Byte's 3D body, sculpted in Sculta.
+# Rendered in neutral gray; the app tints it with the mood color, then draws the
+# belly glow, face, fur strands, antenna and effects live on top.
+# (A separate belly material came out with blocky per-triangle edges, so the app paints it instead.)
+# Render: see make-sprites.ps1
+
+# Round, slightly squashed core with fine fur clumps (noise displacement).
+body = sphere(1, segs=128, rings=48) | scale(1, 0.92, 0.94) | subsurf(levels=1) | deform("noise", amount=0.04, scale=10, octaves=4, seed=3) | mat("fur", color=(0.82, 0.82, 0.82), roughness=0.92) | smooth(70)

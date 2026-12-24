@@ -1,0 +1,6 @@
+# Build output
+/target
+
+# Intermediate renders (sculpt/make-sprites.ps1 recreates these)
+/sculpt/*.png
+/sculpt/test.sculta
