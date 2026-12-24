@@ -1,6 +1,6 @@
 [package]
 name = "byte-pet"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "Byte, a furry desktop pet that shows how your PC is feeling"
 authors = ["Mohamed Afsir"]
@@ -8,7 +8,8 @@ license = "MIT"
 
 [features]
 # For testing and README pictures only, never for a release: BYTE_UPDATE_URL checks another server
-# for updates, BYTE_BACKDROP (like 1f2230) draws Byte on a solid color.
+# for updates, BYTE_BACKDROP (like 1f2230) draws Byte on a solid color, BYTE_ABOUT
+# opens the About page and BYTE_HOVER names a control to show as hovered.
 dev = []
 
 [dependencies]

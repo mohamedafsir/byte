@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use crate::install;
 
 /// The GitHub repository whose releases are checked.
-pub const REPO: &str = "afsir4571-wq/byte";
+pub const REPO: &str = "mohamedafsir/byte";
 const ASSET: &str = "Byte.exe";
 const CHECK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);

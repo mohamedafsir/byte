@@ -5,12 +5,14 @@
 // Opening the downloaded .exe installs Byte for the current user (see install.rs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod about;
+mod controls;
 mod install;
+mod pages;
 mod settings;
 mod update;
 
 use std::f32::consts::PI;
-use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -37,10 +39,10 @@ fn window_size(size: f32) -> Vec2 {
     vec2(WIN_W * size, WIN_H * size).max(MIN_WIN)
 }
 
-// Who made Byte, shown at the top of the Details page.
+// Who made Byte, shown on the About page.
 const AUTHOR_NAME: &str = "Mohamed Afsir";
 const AUTHOR_EMAIL: &str = "afsir4571@gmail.com";
-const AUTHOR_GITHUB: &str = "afsir4571-wq";
+const AUTHOR_GITHUB: &str = "mohamedafsir";
 
 /// What Byte says when it starts.
 enum Hello {
@@ -73,7 +75,9 @@ fn main() -> eframe::Result<()> {
         }
     }
     let signal = install::ShowSignal::new();
-    let Some(_single) = install::single_instance() else {
+    let single = install::single_instance();
+    // Testing builds taking pictures may run next to the real Byte.
+    if single.is_none() && !(cfg!(feature = "dev") && std::env::var_os("BYTE_BACKDROP").is_some()) {
         // Byte is already running (e.g. opened again from the Start menu): show its Settings.
         if let Some(s) = &signal {
             s.raise();
@@ -509,9 +513,10 @@ enum Tab {
     Alerts,
     Details,
     App,
+    About,
 }
 
-const TABS: [(Tab, &str); 8] = [
+const TABS: [(Tab, &str); 9] = [
     (Tab::Look, "Look"),
     (Tab::Fur, "Fur"),
     (Tab::Behavior, "Behavior"),
@@ -520,6 +525,7 @@ const TABS: [(Tab, &str); 8] = [
     (Tab::Alerts, "Alerts"),
     (Tab::Details, "Details"),
     (Tab::App, "App"),
+    (Tab::About, "About"),
 ];
 
 struct Pet {
@@ -561,6 +567,8 @@ struct Pet {
 
     // Settings window.
     show_settings: bool,
+    /// Where Settings opened: in the middle of the screen, never taller than it. Set once per opening.
+    settings_place: Option<Rect>,
     tab: Tab,
     preview_mood: Option<Mood>,
     autostart: bool,
@@ -584,12 +592,18 @@ struct Pet {
     body_aspect: f32,
     foot_tex: egui::TextureHandle,
     foot_aspect: f32,
+    /// Pictures for the About page.
+    flag_tex: egui::TextureHandle,
+    github_tex: egui::TextureHandle,
 }
 
 impl Pet {
     fn new(start: Pos2, ctx: &egui::Context, settings: Settings, hello: Hello, signal: Option<install::ShowSignal>) -> Result<Self, sysinfo::Error> {
         let (body_tex, body_aspect) = load_sprite(ctx, "byte-body", include_bytes!("../assets/body.png"));
         let (foot_tex, foot_aspect) = load_sprite(ctx, "byte-foot", include_bytes!("../assets/foot.png"));
+        let (flag_tex, _) = load_sprite(ctx, "flag", include_bytes!("../assets/flag-lk.png"));
+        let (github_tex, _) = load_sprite(ctx, "github", include_bytes!("../assets/github.png"));
+        about::add_fonts(ctx);
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0x9E37_79B9_7F4A_7C15, |d| d.as_nanos() as u64)
@@ -627,6 +641,7 @@ impl Pet {
             awake_until: 0.0,
             rng: seed,
             show_settings: false,
+            settings_place: None,
             tab: Tab::Look,
             preview_mood: None,
             autostart: install::autostart_enabled(),
@@ -644,7 +659,14 @@ impl Pet {
             body_aspect,
             foot_tex,
             foot_aspect,
+            flag_tex,
+            github_tex,
         };
+        #[cfg(feature = "dev")]
+        if let Ok(page) = std::env::var("BYTE_ABOUT") {
+            let tab = TABS.iter().find(|t| t.1 == page).map_or(Tab::About, |t| t.0);
+            (pet.show_settings, pet.tab) = (true, tab);
+        }
         match hello {
             Hello::JustInstalled => pet.say("Hi, I'm Byte! I've moved in and I'll start with Windows. Right-click me for Settings.", 9.0),
             Hello::Updated => pet.say(format!("All updated! I'm version {} now.", install::VERSION), 9.0),
@@ -1509,42 +1531,61 @@ impl Pet {
 
     fn settings_window(&mut self, ctx: &egui::Context) {
         if !self.show_settings {
+            self.settings_place = None;
             return;
         }
+        let ppp = self.ppp;
+        let place = *self.settings_place.get_or_insert_with(|| {
+            // Without this, Windows may open it partly below the edge of the screen.
+            const TITLE_BAR: f32 = 38.0;
+            let (l, t, r, b) = win::work_area().unwrap_or((0.0, 0.0, 1366.0, 728.0));
+            let desk = Rect::from_min_max(pos2(l, t), pos2(r, b)) / ppp;
+            let size = vec2(780.0, 690.0).min(desk.size() - vec2(20.0, TITLE_BAR + 12.0));
+            Rect::from_min_size(desk.center() - (size + vec2(0.0, TITLE_BAR)) * 0.5, size)
+        });
         let builder = egui::ViewportBuilder::default()
             .with_title("Byte settings")
-            .with_inner_size([500.0, 640.0])
+            .with_position(place.min)
+            .with_inner_size(place.size())
             .with_min_inner_size([420.0, 380.0])
             .with_icon(self.icon.clone());
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("byte-settings"), builder, |ui, _class| {
             if ui.input(|i| i.viewport().close_requested()) {
                 self.show_settings = false;
             }
-            egui::CentralPanel::default().show(ui, |ui| self.settings_ui(ui));
+            about::apply_look(ui);
+            egui::CentralPanel::default().frame(about::window_frame()).show(ui, |ui| self.settings_ui(ui));
         });
     }
 
     fn settings_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
             for (tab, label) in TABS {
-                ui.selectable_value(&mut self.tab, tab, RichText::new(label).size(15.0));
+                if about::tab(ui, label, self.tab == tab) {
+                    self.tab = tab;
+                }
             }
         });
-        ui.separator();
+        ui.add_space(4.0);
 
         egui::Panel::bottom("settings-footer").show(ui, |ui| {
             ui.add_space(4.0);
+            if self.tab == Tab::About {
+                self.about_footer(ui);
+                return;
+            }
             ui.horizontal(|ui| {
-                if self.tab != Tab::Details && self.tab != Tab::App && ui.button("Reset this page").clicked() {
+                if self.tab != Tab::Details && self.tab != Tab::App && controls::small_button(ui, "Reset this page").clicked() {
                     reset_page(&mut self.settings, self.tab);
                 }
-                if ui.button("Reset everything").on_hover_text("Puts every setting back to how Byte came.").clicked() {
+                if controls::small_button(ui, "Reset everything").on_hover_text("Puts every setting back to how Byte came.").clicked() {
                     self.settings = Settings::default();
                     self.preview_mood = None;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let saved = self.settings == self.saved;
-                    ui.weak(if saved { "All changes saved" } else { "Saving..." });
+                    about::status(ui, if saved { "All changes saved" } else { "Saving..." }, saved);
                 });
             });
             if let Some(note) = &self.note {
@@ -1553,8 +1594,25 @@ impl Pet {
             ui.add_space(2.0);
         });
 
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().slider_width = 210.0;
+        // Byte stays in view on top while the page scrolls, unless the window is too low for that.
+        let head = self.tab != Tab::About;
+        let pinned = head && ui.available_height() > 400.0;
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        if pinned {
+            ui.add_space(4.0);
+            self.page_head(ui);
+        }
+        let area = egui::ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink([false, false]);
+        #[cfg(feature = "dev")]
+        let area = match std::env::var("BYTE_SCROLL").ok().and_then(|v| v.parse().ok()) {
+            Some(y) => area.vertical_scroll_offset(y),
+            None => area,
+        };
+        area.show(ui, |ui| {
+            about::page_enters(ui, self.tab as u8);
+            if head && !pinned {
+                self.page_head(ui);
+            }
             match self.tab {
                 Tab::Look => self.page_look(ui),
                 Tab::Fur => self.page_fur(ui),
@@ -1564,430 +1622,10 @@ impl Pet {
                 Tab::Alerts => self.page_alerts(ui),
                 Tab::Details => self.page_details(ui),
                 Tab::App => self.page_app(ui),
+                Tab::About => self.page_about(ui),
             }
             ui.add_space(10.0);
         });
-    }
-
-    fn page_look(&mut self, ui: &mut egui::Ui) {
-        let s = &mut self.settings;
-        section(ui, "Size and see-through");
-        grid(ui, "look-size", |ui| {
-            pct_slider(ui, "Size", "How big Byte is on screen. The window grows upwards so Byte stays on the taskbar.", &mut s.size, 0.5..=2.5);
-            pct_slider(ui, "Opacity", "Make Byte see-through so it never blocks what's behind it.", &mut s.opacity, 0.2..=1.0);
-        });
-
-        section(ui, "Color");
-        grid(ui, "look-color", |ui| {
-            label(ui, "Body color", "Mood: color shows how the PC feels. Fixed: your favourite color. Rainbow: slowly cycles.");
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.color_mode, ColorMode::Mood, "By mood");
-                ui.selectable_value(&mut s.color_mode, ColorMode::Fixed, "Fixed");
-                ui.selectable_value(&mut s.color_mode, ColorMode::Rainbow, "Rainbow");
-            });
-            ui.end_row();
-            match s.color_mode {
-                ColorMode::Fixed => {
-                    label(ui, "Pick color", "Byte's face and effects still show the mood.");
-                    ui.horizontal(|ui| {
-                        ui.color_edit_button_srgba(&mut s.fixed_color);
-                        for c in [
-                            Color32::from_rgb(170, 120, 255),
-                            Color32::from_rgb(255, 130, 190),
-                            Color32::from_rgb(90, 190, 255),
-                            Color32::from_rgb(255, 210, 90),
-                            Color32::from_rgb(240, 240, 245),
-                            Color32::from_rgb(70, 70, 85),
-                        ] {
-                            let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
-                            ui.painter().circle_filled(rect.center(), 8.0, c);
-                            if resp.on_hover_text("Use this color").clicked() {
-                                s.fixed_color = c;
-                            }
-                        }
-                    });
-                    ui.end_row();
-                }
-                ColorMode::Rainbow => {
-                    slider(ui, "Rainbow speed", "How fast the colors cycle.", &mut s.rainbow_speed, 0.1..=5.0, "×");
-                }
-                ColorMode::Mood => {}
-            }
-        });
-
-        section(ui, "Preview a mood");
-        ui.label("See how Byte looks in each mood without stressing your PC. Pick Auto to go back to live mode.");
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.preview_mood, None, "Auto (live)");
-            for m in MOODS {
-                ui.selectable_value(&mut self.preview_mood, Some(m), m.name());
-            }
-        });
-
-        let s = &mut self.settings;
-        section(ui, "Details on the body");
-        grid(ui, "look-parts", |ui| {
-            check(ui, "Antenna", "The antenna's ball glows brighter when the network is busy.", &mut s.antenna);
-            check(ui, "Rosy cheeks", "Cheeks puff up when RAM is nearly full or when you hover.", &mut s.cheeks);
-            check(ui, "Shadow", "Soft shadow under Byte that shrinks when it jumps.", &mut s.shadow);
-            check(ui, "Belly glow and shine", "Soft highlights that make the 3D body pop.", &mut s.shine);
-            check(ui, "Eyes follow the mouse", "Pupils look at your cursor anywhere on screen.", &mut s.eyes_follow);
-            check(ui, "Blinking", "Byte blinks every few seconds.", &mut s.blinking);
-            check(ui, "Mood effects", "Sweat drops, steam, Zzz and hearts.", &mut s.effects);
-            check(ui, "Smooth animation (60 fps)", "Silkier motion, uses a little more CPU and battery.", &mut s.smooth_60fps);
-        });
-    }
-
-    fn page_fur(&mut self, ui: &mut egui::Ui) {
-        let s = &mut self.settings;
-        section(ui, "Presets");
-        ui.horizontal_wrapped(|ui| {
-            for (name, amount, length, sway, thick) in [
-                ("Smooth", 0.0, 1.0, 1.0, 1.0),
-                ("Fuzzy", 0.6, 0.6, 0.8, 0.8),
-                ("Fluffy", 1.0, 1.0, 1.0, 1.0),
-                ("Shaggy", 1.6, 1.7, 1.3, 1.1),
-                ("Wild", 2.0, 2.3, 2.6, 1.3),
-            ] {
-                if ui.button(name).clicked() {
-                    s.fur_amount = amount;
-                    s.fur_length = length;
-                    s.fur_sway = sway;
-                    s.fur_thickness = thick;
-                    s.body_fuzz = amount > 0.0;
-                    s.head_tuft = amount > 0.0;
-                }
-            }
-        });
-        section(ui, "Strands");
-        grid(ui, "fur", |ui| {
-            pct_slider(ui, "Amount", "How many strands. 0% = smooth, no fur.", &mut s.fur_amount, 0.0..=2.0);
-            pct_slider(ui, "Length", "How far the fur sticks out.", &mut s.fur_length, 0.3..=2.5);
-            pct_slider(ui, "Thickness", "Thin wisps or thick tufts.", &mut s.fur_thickness, 0.4..=2.0);
-            pct_slider(ui, "Contrast", "How much darker the roots are than the tips.", &mut s.fur_contrast, 0.0..=2.0);
-        });
-        section(ui, "Movement");
-        grid(ui, "fur-move", |ui| {
-            pct_slider(ui, "Sway", "How much the fur waves. It sways more when Byte is stressed.", &mut s.fur_sway, 0.0..=3.0);
-            pct_slider(ui, "Sway speed", "How fast the fur waves.", &mut s.fur_speed, 0.2..=3.0);
-        });
-        section(ui, "Extras");
-        grid(ui, "fur-extra", |ui| {
-            check(ui, "Head tuft", "A curly tuft of hair on top of the head.", &mut s.head_tuft);
-            check(ui, "Body fuzz", "Short fuzz over the sides of the body.", &mut s.body_fuzz);
-        });
-    }
-
-    fn page_behavior(&mut self, ui: &mut egui::Ui) {
-        let s = &mut self.settings;
-        section(ui, "Window");
-        grid(ui, "beh-win", |ui| {
-            check(ui, "Stay on top", "Keep Byte above other windows.", &mut s.on_top);
-        });
-        let mut home = false;
-        if ui.button("Go back to the corner").clicked() {
-            home = true;
-        }
-
-        let s = &mut self.settings;
-        section(ui, "Walking");
-        grid(ui, "beh-walk", |ui| {
-            check(ui, "Walk around", "Byte strolls along the taskbar when it's calm or busy.", &mut s.walk);
-            pct_slider(ui, "Walking speed", "How fast Byte walks.", &mut s.walk_speed, 0.2..=3.0);
-            slider(ui, "Walk distance", "How far Byte wanders in one go.", &mut s.walk_range, 60.0..=2000.0, " px");
-            slider(ui, "Rest between walks", "Average pause between strolls.", &mut s.walk_pause, 2.0..=180.0, " s");
-        });
-        section(ui, "Bouncing");
-        grid(ui, "beh-bounce", |ui| {
-            pct_slider(ui, "Idle bounce", "How much Byte bobs while standing. 0% = stands still.", &mut s.bounce, 0.0..=2.5);
-            pct_slider(ui, "Jump height", "How high Byte jumps when clicked.", &mut s.jump_height, 0.0..=2.5);
-            check(ui, "Hearts when clicked", "Little hearts float up when you poke Byte.", &mut s.hearts);
-        });
-        section(ui, "Sleeping");
-        grid(ui, "beh-sleep", |ui| {
-            check(ui, "Fall asleep when you're away", "Byte naps when there's no mouse or keyboard input for a while.", &mut s.sleep);
-            slider(ui, "Fall asleep after", "Minutes without input before Byte naps.", &mut s.sleep_after_min, 0.25..=60.0, " min");
-            check(ui, "Wake up when you hover", "Moving the mouse over Byte wakes it.", &mut s.wake_on_hover);
-        });
-        if home {
-            let ctx = ui.ctx().clone();
-            // The Settings window has its own context viewport; send to the pet's window.
-            self.pos = home_position(self.ppp, self.settings.size).unwrap_or(self.pos);
-            self.walk_target = None;
-            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::OuterPosition(self.pos));
-        }
-    }
-
-    fn page_talking(&mut self, ui: &mut egui::Ui) {
-        let s = &mut self.settings;
-        section(ui, "How much Byte talks");
-        ui.horizontal(|ui| {
-            for (v, name, hint) in [
-                (0, "Silent", "Only talks when you click it, and for alerts you turned on."),
-                (1, "Quiet", "A remark every 10–25 minutes."),
-                (2, "Normal", "A remark every 3–7 minutes."),
-                (3, "Chatty", "A remark every 1–2 minutes."),
-            ] {
-                ui.selectable_value(&mut s.chattiness, v, name).on_hover_text(hint);
-            }
-        });
-        section(ui, "Speech bubbles");
-        grid(ui, "talk-bubble", |ui| {
-            pct_slider(ui, "Bubble time", "How long speech bubbles stay up.", &mut s.bubble_time, 0.4..=3.0);
-            slider(ui, "Text size", "Font size in speech bubbles.", &mut s.text_size, 10.0..=24.0, " pt");
-        });
-        section(ui, "When to speak up");
-        grid(ui, "talk-when", |ui| {
-            check(ui, "Say hello at start", "A greeting when Byte starts.", &mut s.greet);
-            check(ui, "React to mood changes", "\"Phew, Chrome is making me sweat!\" and \"Oh, you're back!\"", &mut s.react_to_moods);
-            check(ui, "Comment when carried", "\"Wheee!\" when you drag Byte around.", &mut s.ride_comments);
-        });
-        ui.add_space(6.0);
-        if ui.button("Say something now").clicked() {
-            self.poke();
-        }
-    }
-
-    fn page_moods(&mut self, ui: &mut egui::Ui) {
-        ui.label(format!(
-            "Right now: CPU {:.0}%, RAM {:.0}%. Byte is {}.",
-            self.stats.cpu,
-            self.stats.mem,
-            self.mood.name()
-        ));
-        let s = &mut self.settings;
-        section(ui, "CPU levels for each mood");
-        grid(ui, "moods", |ui| {
-            slider(ui, "Busy above", "Yellow, focused eyebrows.", &mut s.busy_cpu, 5.0..=95.0, " %");
-            slider(ui, "Stressed above", "Orange, sweating, worried.", &mut s.stressed_cpu, 10.0..=98.0, " %");
-            slider(ui, "Overheating above", "Red, steaming, >< eyes.", &mut s.overheat_cpu, 15.0..=99.0, " %");
-            slider(ui, "...for at least", "How long the CPU must stay that high before Byte overheats.", &mut s.overheat_secs, 1.0..=60.0, " s");
-        });
-        section(ui, "Other signals");
-        grid(ui, "moods-other", |ui| {
-            slider(ui, "Stuffed cheeks above RAM", "Byte puffs out its cheeks when memory is this full.", &mut s.stuffed_ram, 40.0..=99.0, " %");
-            pct_slider(ui, "Reaction smoothing", "Higher = Byte ignores short CPU spikes. Lower = reacts instantly.", &mut s.cpu_smoothing, 0.0..=0.95);
-        });
-        // Keep the levels in order.
-        s.stressed_cpu = s.stressed_cpu.max(s.busy_cpu + 1.0);
-        s.overheat_cpu = s.overheat_cpu.max(s.stressed_cpu + 1.0);
-    }
-
-    fn page_alerts(&mut self, ui: &mut egui::Ui) {
-        let drives: Vec<(String, String)> = self
-            .stats
-            .drives
-            .iter()
-            .map(|d| (d.mount.clone(), format!("{} {} ({} free)", d.mount.trim_end_matches('\\'), d.label, fmt_bytes(d.free))))
-            .collect();
-        let s = &mut self.settings;
-        section(ui, "Low disk space");
-        grid(ui, "alert-disk", |ui| {
-            check(ui, "Warn me", "Byte whispers when the drive is getting full.", &mut s.disk_alert);
-            label(ui, "Drive to watch", "Which drive Byte keeps an eye on.");
-            let current = drives.iter().find(|d| d.0.eq_ignore_ascii_case(&s.disk_drive)).map_or(s.disk_drive.clone(), |d| d.1.clone());
-            egui::ComboBox::from_id_salt("drive").selected_text(current).width(220.0).show_ui(ui, |ui| {
-                for (mount, text) in &drives {
-                    ui.selectable_value(&mut s.disk_drive, mount.clone(), text);
-                }
-            });
-            ui.end_row();
-            slider(ui, "When free space is below", "Warn under this many GB...", &mut s.disk_alert_gb, 1.0..=500.0, " GB");
-            slider(ui, "...or below", "...or under this share of the drive.", &mut s.disk_alert_pct, 1.0..=50.0, " %");
-            slider(ui, "Remind every", "How often to repeat the warning.", &mut s.disk_alert_every_min, 5.0..=480.0, " min");
-        });
-        let mut check_now = false;
-        if ui.button("Check now").clicked() {
-            check_now = true;
-        }
-
-        let s = &mut self.settings;
-        section(ui, "Memory");
-        grid(ui, "alert-ram", |ui| {
-            check(ui, "Warn when RAM is high", "Byte tells you which app is hogging memory (at most every 10 min).", &mut s.ram_alert);
-            slider(ui, "RAM above", "Warn when memory use goes over this.", &mut s.ram_alert_pct, 50.0..=99.0, " %");
-        });
-
-        section(ui, "Healthy reminders");
-        ui.weak("Set to 0 to turn off. Time only counts while you're at the PC.");
-        grid(ui, "alert-health", |ui| {
-            slider(ui, "Drink water every", "A friendly hydration nudge.", &mut s.water_every_min, 0.0..=180.0, " min");
-            slider(ui, "Take a break every", "Stretch and rest your eyes.", &mut s.break_every_min, 0.0..=180.0, " min");
-        });
-        let (water, brk) = (s.water_every_min, s.break_every_min);
-        // Restart the countdowns when the interval changes a lot.
-        self.next_water = self.next_water.min(water * 60.0);
-        self.next_break = self.next_break.min(brk * 60.0);
-        if water > 0.0 {
-            ui.weak(format!("Next water reminder in about {:.0} min.", (self.next_water / 60.0).max(0.0).ceil()));
-        }
-        if brk > 0.0 {
-            ui.weak(format!("Next break reminder in about {:.0} min.", (self.next_break / 60.0).max(0.0).ceil()));
-        }
-
-        if check_now {
-            self.stats.read_disks();
-            let text = if self.stats.disk_low(&self.settings) {
-                self.fill("Your {drive} drive has only {free} free. Time to clean up!")
-            } else {
-                self.fill("Your {drive} drive is fine: {free} free.")
-            };
-            self.say(text, 6.0);
-        }
-    }
-
-    fn page_details(&mut self, ui: &mut egui::Ui) {
-        section(ui, "Made by");
-        grid(ui, "det-author", |ui| {
-            kv(ui, "Name", AUTHOR_NAME);
-            link(ui, "Email", AUTHOR_EMAIL, &format!("mailto:{AUTHOR_EMAIL}"));
-            link(ui, "GitHub", &format!("github.com/{AUTHOR_GITHUB}"), &format!("https://github.com/{AUTHOR_GITHUB}"));
-        });
-
-        let st = &self.stats;
-        section(ui, "Byte right now");
-        grid(ui, "det-pet", |ui| {
-            kv(ui, "Mood", self.mood.name());
-            kv(ui, "Awake for", &fmt_duration(self.started.elapsed().as_secs()));
-            kv(ui, "Pokes", &self.pokes.to_string());
-            kv(ui, "Rides", &self.rides.to_string());
-            kv(ui, "Walked", &format!("{:.1} m", self.walked / 96.0 * 0.0254));
-        });
-
-        section(ui, "Processor");
-        bar(ui, &format!("CPU  {:.0}%  ({} cores)", st.cpu, st.cores), st.cpu / 100.0, Mood::Busy.color());
-
-        section(ui, "Memory");
-        bar(ui, &format!("RAM  {} of {}  ({:.0}%)", fmt_bytes(st.mem_used), fmt_bytes(st.mem_total), st.mem), st.mem / 100.0, Mood::Sleepy.color());
-
-        section(ui, "Network");
-        grid(ui, "det-net", |ui| {
-            kv(ui, "Download", &format!("{}/s", fmt_bytes(st.net_down as u64)));
-            kv(ui, "Upload", &format!("{}/s", fmt_bytes(st.net_up as u64)));
-            kv(ui, "Since Byte started", &format!("{} down, {} up", fmt_bytes(st.total_down), fmt_bytes(st.total_up)));
-        });
-
-        section(ui, "Drives");
-        for d in &st.drives {
-            let used = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
-            let color = if used > 0.9 { Mood::Overheated.color() } else { Mood::Calm.color() };
-            bar(ui, &format!("{} {}  {} free of {}", d.mount.trim_end_matches('\\'), d.label, fmt_bytes(d.free), fmt_bytes(d.total)), used, color);
-        }
-
-        section(ui, "Busiest apps");
-        grid(ui, "det-top", |ui| {
-            ui.strong("App");
-            ui.strong("CPU");
-            ui.strong("Memory");
-            ui.end_row();
-            for (name, cpu, mem) in &st.top {
-                ui.label(name);
-                ui.label(format!("{cpu:.1}%"));
-                ui.label(fmt_bytes(*mem));
-                ui.end_row();
-            }
-        });
-
-        section(ui, "This PC");
-        grid(ui, "det-pc", |ui| {
-            kv(ui, "Computer", &System::host_name().unwrap_or_default());
-            kv(ui, "Windows", &System::long_os_version().unwrap_or_default());
-            kv(ui, "Up for", &fmt_duration(System::uptime().unwrap_or_default()));
-        });
-    }
-
-    fn updates_ui(&mut self, ui: &mut egui::Ui) {
-        use update::State;
-        ui.checkbox(&mut self.settings.update_check, "Check for updates automatically")
-            .on_hover_text("Byte asks GitHub for a newer version when it starts and twice a day. Nothing is installed until you say so.");
-        ui.add_space(4.0);
-        let state = self.updater.state();
-        ui.horizontal_wrapped(|ui| match &state {
-            State::Available(r) => {
-                ui.colored_label(Mood::Calm.color(), format!("Byte {} is available.", r.version));
-                if ui.button("Update now").clicked() {
-                    self.start_update();
-                }
-                if ui.link("What's new").on_hover_text(&r.page).clicked() {
-                    win::open_url(&r.page);
-                }
-            }
-            State::Downloading(r, f) => {
-                ui.add(egui::ProgressBar::new(*f).text(format!("Downloading {}  {:.0}%", r.version, f * 100.0)));
-            }
-            State::Installing(r) => {
-                ui.label(format!("Installing {}...", r.version));
-            }
-            other => {
-                if ui.add_enabled(*other != State::Checking, egui::Button::new("Check now")).clicked() {
-                    self.updater.check();
-                }
-                match other {
-                    State::Checking => ui.weak("Checking..."),
-                    State::UpToDate => ui.weak("You have the latest version."),
-                    State::Failed(why) => ui.colored_label(Color32::from_rgb(255, 140, 120), why),
-                    _ => ui.weak(""),
-                };
-            }
-        });
-    }
-
-    fn page_app(&mut self, ui: &mut egui::Ui) {
-        section(ui, "Installation");
-        let installed = install::is_installed();
-        grid(ui, "app-inst", |ui| {
-            kv(ui, "Version", install::VERSION);
-            let where_ = install::installed_exe().filter(|_| installed).map_or("Not installed".to_string(), |p| p.display().to_string());
-            kv(ui, "Installed at", &where_);
-            let cfg = Settings::path().map_or("-".to_string(), |p| p.display().to_string());
-            kv(ui, "Settings file", &cfg);
-        });
-
-        section(ui, "Updates");
-        self.updates_ui(ui);
-
-        section(ui, "Startup");
-        if ui
-            .checkbox(&mut self.autostart, "Start with Windows")
-            .on_hover_text("Byte appears by itself every time you sign in.")
-            .changed()
-        {
-            install::set_autostart(self.autostart);
-            self.autostart = install::autostart_enabled();
-        }
-
-        section(ui, "Shortcuts");
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Add a desktop shortcut").clicked() {
-                let target = install::installed_exe().filter(|p| p.exists()).or_else(|| std::env::current_exe().ok());
-                let ok = match (install::desktop_shortcut(), target) {
-                    (Some(lnk), Some(exe)) => install::create_shortcut(&lnk, &exe),
-                    _ => false,
-                };
-                self.note = Some(if ok { "Desktop shortcut created.".into() } else { "Could not create the shortcut.".into() });
-            }
-            if ui.button("Open settings folder").clicked() {
-                if let Some(dir) = Settings::dir() {
-                    let _ = std::fs::create_dir_all(&dir);
-                    let _ = std::process::Command::new("explorer").arg(dir).spawn();
-                }
-            }
-        });
-
-        section(ui, "Remove");
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Quit Byte").clicked() {
-                ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
-            }
-            let uninstall = egui::Button::new(RichText::new("Uninstall Byte...").color(Color32::from_rgb(255, 120, 110)));
-            if ui.add(uninstall).on_hover_text("Removes Byte, its shortcuts and settings. You'll be asked to confirm.").clicked() {
-                if let Ok(me) = std::env::current_exe() {
-                    let _ = std::process::Command::new(me).arg("--uninstall").spawn();
-                }
-            }
-        });
-        ui.add_space(4.0);
-        ui.weak("You can also uninstall Byte from Windows Settings > Apps > Installed apps.");
     }
 }
 
@@ -2022,68 +1660,8 @@ fn reset_page(s: &mut Settings, tab: Tab) {
             (s.disk_alert, s.disk_alert_gb, s.disk_alert_pct, s.disk_alert_every_min) = (d.disk_alert, d.disk_alert_gb, d.disk_alert_pct, d.disk_alert_every_min);
             (s.ram_alert, s.ram_alert_pct, s.water_every_min, s.break_every_min) = (d.ram_alert, d.ram_alert_pct, d.water_every_min, d.break_every_min);
         }
-        Tab::Details | Tab::App => {}
+        Tab::Details | Tab::App | Tab::About => {}
     }
-}
-
-// ----- small UI building blocks for the settings pages -----
-
-fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(10.0);
-    ui.label(RichText::new(title).strong().size(15.5));
-    ui.add_space(2.0);
-}
-
-fn grid(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Grid::new(id).num_columns(2).spacing([16.0, 7.0]).min_col_width(150.0).show(ui, add);
-}
-
-/// A grid row whose value opens a web page or a new email.
-fn link(ui: &mut egui::Ui, name: &str, text: &str, url: &str) {
-    ui.weak(name);
-    if ui.link(text).on_hover_text(url).clicked() {
-        win::open_url(url);
-    }
-    ui.end_row();
-}
-
-fn label(ui: &mut egui::Ui, text: &str, hint: &str) {
-    ui.label(text).on_hover_text(hint);
-}
-
-fn check(ui: &mut egui::Ui, text: &str, hint: &str, v: &mut bool) {
-    label(ui, text, hint);
-    ui.checkbox(v, if *v { "On" } else { "Off" }).on_hover_text(hint);
-    ui.end_row();
-}
-
-fn slider(ui: &mut egui::Ui, text: &str, hint: &str, v: &mut f32, range: RangeInclusive<f32>, suffix: &str) {
-    label(ui, text, hint);
-    let big = *range.end() >= 20.0;
-    ui.add(egui::Slider::new(v, range).suffix(suffix).max_decimals(if big { 0 } else { 2 })).on_hover_text(hint);
-    ui.end_row();
-}
-
-/// Slider shown as a percentage (1.0 = 100%).
-fn pct_slider(ui: &mut egui::Ui, text: &str, hint: &str, v: &mut f32, range: RangeInclusive<f32>) {
-    label(ui, text, hint);
-    ui.add(
-        egui::Slider::new(v, range)
-            .custom_formatter(|n, _| format!("{:.0}%", n * 100.0))
-            .custom_parser(|s| s.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|n| n / 100.0)),
-    )
-    .on_hover_text(hint);
-    ui.end_row();
-}
-
-fn kv(ui: &mut egui::Ui, key: &str, value: &str) {
-    ui.weak(key);
-    ui.label(value);
-    ui.end_row();
-}
-
-fn bar(ui: &mut egui::Ui, text: &str, fraction: f32, color: Color32) {
-    ui.add(egui::ProgressBar::new(fraction.clamp(0.0, 1.0)).text(text).fill(darken(color, 0.8)));
 }
 
 impl eframe::App for Pet {

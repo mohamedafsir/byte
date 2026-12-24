@@ -6,8 +6,8 @@
 
 **A furry little desktop pet for Windows that shows how your PC is feeling.**
 
-[![Latest version](https://img.shields.io/github/v/release/afsir4571-wq/byte?label=version&color=3ecf8e)](https://github.com/afsir4571-wq/byte/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/afsir4571-wq/byte/total?color=3ecf8e)](https://github.com/afsir4571-wq/byte/releases)
+[![Latest version](https://img.shields.io/github/v/release/mohamedafsir/byte?label=version&color=3ecf8e)](https://github.com/mohamedafsir/byte/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/mohamedafsir/byte/total?color=3ecf8e)](https://github.com/mohamedafsir/byte/releases)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -56,7 +56,7 @@ Byte is also a pet: click it and it hops, drag it and it enjoys the ride, leave 
 
 ## 📦 Download
 
-1. Get **`Byte.exe`** from the [latest release](https://github.com/afsir4571-wq/byte/releases/latest).
+1. Get **`Byte.exe`** from the [latest release](https://github.com/mohamedafsir/byte/releases/latest).
 2. Open it. Byte installs itself for your user account and appears on your desktop.
 
 Byte isn't code-signed, so Windows SmartScreen may warn you the first time. If you trust the download, choose **More info**, then **Run anyway**.
@@ -67,7 +67,7 @@ Byte starts with Windows. You can turn that off in the right-click menu. To remo
 
 Right-click Byte and choose **Settings...**, or open Byte again from the Start menu.
 
-![The Fur, Behavior and Alerts pages in Settings](docs/images/settings.png)
+![The Look, Fur, Behavior and Moods pages in Settings](docs/images/settings.png)
 
 | Page | What you can change |
 | --- | --- |
@@ -78,6 +78,9 @@ Right-click Byte and choose **Settings...**, or open Byte again from the Start m
 | **Moods** | The CPU and memory limits for each mood |
 | **Alerts** | Low disk space, high memory use, water and break reminders |
 | **App** | Updates, starting with Windows, shortcuts, uninstalling |
+| **About** | Contact links, updates, details for a bug report, the license. Byte lives here too: click it! |
+
+![The About page, with Byte, the Sri Lankan flag and contact links](docs/images/about.png)
 
 ## 🔒 Privacy
 
@@ -97,7 +100,7 @@ Settings are saved in `%APPDATA%\Byte\settings.ini`.
 You need [Rust](https://rustup.rs) with the MSVC toolchain, and the Visual Studio Build Tools with the C++ workload.
 
 ```powershell
-git clone https://github.com/afsir4571-wq/byte
+git clone https://github.com/mohamedafsir/byte
 cd byte
 cargo build --release
 ```
@@ -126,6 +129,7 @@ Everyone who already has Byte will be told about it.
 | [egui](https://github.com/emilk/egui) | Windows, drawing and the Settings pages |
 | [sysinfo](https://github.com/GuillaumeGomez/sysinfo) | CPU, memory, network and drive numbers |
 | [Sculta](https://github.com/wrong-nebula/sculta) | Modeling Byte's 3D body |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Flag_of_Sri_Lanka.svg) | The Sri Lankan flag (public domain) |
 
 ## 📄 License
 
@@ -133,6 +137,8 @@ Byte is free software under the [MIT License](LICENSE).
 
 <div align="center">
 
-Made by <a href="https://github.com/afsir4571-wq">Mohamed Afsir</a>
+Made with ❤️ in Sri Lanka 🇱🇰 by <a href="https://github.com/mohamedafsir">Mohamed Afsir</a>
+
+<a href="https://www.linkedin.com/in/mohamedafsir/">LinkedIn</a> · <a href="https://t.me/stardust0403">Telegram</a> · <a href="https://www.instagram.com/afsir/">Instagram</a>
 
 </div>
