@@ -1,7 +1,7 @@
 //! Byte's voice. The talking itself happens in a helper program, Byte-voice.exe (see voice/), that
 //! sits next to Byte.exe. It is started when Byte has something to say and closed again after a
-//! while, so its memory is only used when needed. Without the helper Byte simply stays silent, and
-//! the Talking page offers to download it.
+//! while, so its memory is only used when needed. Byte gets the helper by itself
+//! after installing. Without it Byte simply stays silent, and the Talking page offers to download it.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;

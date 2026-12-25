@@ -593,6 +593,8 @@ struct Pet {
     passthrough: bool,
     updater: update::Updater,
     voice: voice::Voice,
+    /// Seconds until Byte gets its voice by itself, after installing.
+    next_voice_try: f32,
     weather: weather::Weather,
     /// Remarks waiting until Byte has finished what it is saying.
     waiting: talk::Queue,
@@ -673,6 +675,7 @@ impl Pet {
             passthrough: false,
             updater: update::Updater::new(),
             voice: voice::Voice::new(),
+            next_voice_try: 10.0,
             weather: weather::Weather::new(),
             waiting: talk::Queue::default(),
             next_bubble: None,
@@ -696,7 +699,10 @@ impl Pet {
             (pet.show_settings, pet.tab) = (true, tab);
         }
         match hello {
-            Hello::JustInstalled => pet.say("Hi, I'm Byte! I've moved in and I'll start with Windows. Right-click me for Settings.", 9.0),
+            Hello::JustInstalled => {
+                pet.settings.voice_auto = true;
+                pet.say("Hi, I'm Byte! I've moved in and I'll start with Windows. Right-click me for Settings.", 9.0);
+            }
             Hello::Updated => pet.say(format!("All updated! I'm version {} now.", install::VERSION), 9.0),
             Hello::Normal if pet.settings.greet => pet.say("Hi, I'm Byte! Drag me, click me, or right-click me for options.", 7.0),
             Hello::Normal => {}
@@ -879,9 +885,24 @@ impl Pet {
         }
         self.hearts.retain(|h| h.age < 1.4);
         self.voice.tick();
-        if self.voice.arrived() {
-            self.settings.voice = true;
-            self.tell("Hi! This is my voice. Do you like it?", 6.0);
+        if self.voice.arrived() && self.settings.voice {
+            if self.settings.voice_auto {
+                self.tell("Hi! This is my voice. If you want me to be quiet, right-click me and untick Speak out loud.", 9.0);
+            } else {
+                self.tell("Hi! This is my voice. Do you like it?", 6.0);
+            }
+        }
+        if self.settings.voice_auto {
+            if self.voice.installed() {
+                self.settings.voice_auto = false;
+            } else if self.settings.voice {
+                self.next_voice_try -= dt;
+                if self.next_voice_try <= 0.0 {
+                    // Without internet it tries again later.
+                    self.next_voice_try = 30.0 * 60.0;
+                    self.voice.start_download();
+                }
+            }
         }
         if !self.settings.voice {
             self.voice.stop();
@@ -1167,7 +1188,7 @@ impl Pet {
             ui.separator();
             ui.checkbox(&mut self.settings.walk, "Walk around");
             ui.checkbox(&mut self.settings.on_top, "Stay on top");
-            if self.voice.installed() {
+            if self.voice.installed() || self.settings.voice_auto {
                 ui.checkbox(&mut self.settings.voice, "Speak out loud");
             }
             ui.checkbox(&mut self.settings.sfx, "Sound effects");

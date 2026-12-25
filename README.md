@@ -41,7 +41,7 @@ You can change every one of these limits in Settings.
 
 ![The voice and sound settings, and Byte telling the weather](docs/images/voice.png)
 
-- **A real voice.** Press **Download voice** on the Talking page (15 MB, once). After that Byte speaks without internet: nothing you hear is made online.
+- **A real voice.** After installing, Byte gets its voice by itself (15 MB, once) and says hello. After that it speaks without internet: nothing you hear is made online. Want it quiet? Right-click Byte and untick **Speak out loud**.
 - **Only what matters.** Byte says warnings, reminders, the weather and answers to your clicks out loud, and keeps small talk to its speech bubble. Prefer everything out loud? That's one click.
 - **Little sound effects.** Boops, pops and chimes, with their own switch and volume. Use the voice, the sounds, both or neither.
 - **The weather for your city.** Search your city on the Alerts page, and Byte tells you the weather every six hours, or as often as you like.
@@ -71,9 +71,9 @@ Byte is also a pet: click it and it hops, drag it and it enjoys the ride, leave 
 
 1. Get **`Byte.exe`** from the [latest release](https://github.com/mohamedafsir/byte/releases/latest).
 2. Open it. Byte installs itself for your user account and appears on your desktop.
-3. Want Byte to talk? Go to **Settings > Talking** and press **Download voice**.
+3. A moment later Byte gets its voice and starts talking, about important things only. To turn that off, right-click Byte and untick **Speak out loud**.
 
-You don't need the `Byte-voice` files yourself: the button gets them for you.
+You don't need the `Byte-voice` files yourself: Byte gets them for you.
 
 Byte isn't code-signed, so Windows SmartScreen may warn you the first time. If you trust the download, choose **More info**, then **Run anyway**.
 
@@ -107,7 +107,7 @@ Byte goes online for these things only:
 | What | When | What is sent |
 | --- | --- | --- |
 | **Updates** from GitHub | When it starts and twice a day. Turn it off on the App page. | Nothing about you |
-| **The voice** from GitHub | Once, when you press Download voice | Nothing about you |
+| **The voice** from GitHub | Once, after installing. Untick Speak out loud first if you don't want it. | Nothing about you |
 | **The weather** from [Open-Meteo](https://open-meteo.com) | Off until you pick a city | The city you type and where it is |
 
 Updates and the voice are only installed if they exactly match the checksum GitHub lists for them. The voice itself is made on your PC.

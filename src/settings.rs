@@ -62,6 +62,8 @@ pub struct Settings {
     pub react_to_moods: bool,
     pub ride_comments: bool,
     pub voice: bool,
+    /// Byte was just installed: get the voice without being asked, until it is there.
+    pub voice_auto: bool,
     /// Speak every bubble, not only the important ones.
     pub voice_all: bool,
     pub voice_cute: bool,
@@ -145,6 +147,7 @@ impl Default for Settings {
             react_to_moods: true,
             ride_comments: true,
             voice: true, // only heard once the voice is installed
+            voice_auto: false, // switched on by installing Byte
             voice_all: false,
             voice_cute: true,
             voice_volume: 0.8,
@@ -276,7 +279,7 @@ fields!(
     eyes_follow, blinking, effects, smooth_60fps, fur_amount, fur_length, fur_thickness, fur_sway,
     fur_speed, head_tuft, body_fuzz, fur_contrast, walk, walk_speed, walk_range, walk_pause, on_top,
     bounce, jump_height, hearts, sleep, sleep_after_min, wake_on_hover, chattiness, bubble_time,
-    text_size, greet, react_to_moods, ride_comments, voice, voice_all, voice_cute, voice_volume, sfx, sfx_volume, busy_cpu, stressed_cpu, overheat_cpu,
+    text_size, greet, react_to_moods, ride_comments, voice, voice_auto, voice_all, voice_cute, voice_volume, sfx, sfx_volume, busy_cpu, stressed_cpu, overheat_cpu,
     overheat_secs, stuffed_ram, cpu_smoothing, disk_alert, disk_drive, disk_alert_gb,
     disk_alert_pct, disk_alert_every_min, ram_alert, ram_alert_pct, water_every_min,
     break_every_min, weather, weather_place, weather_lat, weather_lon, weather_every_h, weather_last,

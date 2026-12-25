@@ -1,6 +1,6 @@
 [package]
 name = "byte-pet"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 description = "Byte, a furry desktop pet that shows how your PC is feeling"
 authors = ["Mohamed Afsir"]

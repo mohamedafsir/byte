@@ -214,6 +214,7 @@ impl Pet {
                     _ => ("Byte can speak out loud. 15 MB from GitHub, then it works without internet.", "Download voice"),
                 };
                 if r.action(Icon::Download, "Give Byte a voice", hint, text, BLUE) {
+                    s.voice = true;
                     self.voice.start_download();
                 }
             });
