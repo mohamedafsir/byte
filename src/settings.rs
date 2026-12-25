@@ -61,6 +61,13 @@ pub struct Settings {
     pub greet: bool,
     pub react_to_moods: bool,
     pub ride_comments: bool,
+    pub voice: bool,
+    /// Speak every bubble, not only the important ones.
+    pub voice_all: bool,
+    pub voice_cute: bool,
+    pub voice_volume: f32,
+    pub sfx: bool,
+    pub sfx_volume: f32,
 
     // ----- Moods -----
     pub busy_cpu: f32,
@@ -80,6 +87,14 @@ pub struct Settings {
     pub ram_alert_pct: f32,
     pub water_every_min: f32,
     pub break_every_min: f32,
+    pub weather: bool,
+    /// The city as picked from the list, empty for none.
+    pub weather_place: String,
+    pub weather_lat: f32,
+    pub weather_lon: f32,
+    pub weather_every_h: f32,
+    /// When it was last told, in seconds since 1970.
+    pub weather_last: u64,
 
     // ----- App -----
     pub update_check: bool,
@@ -129,6 +144,12 @@ impl Default for Settings {
             greet: true,
             react_to_moods: true,
             ride_comments: true,
+            voice: true, // only heard once the voice is installed
+            voice_all: false,
+            voice_cute: true,
+            voice_volume: 0.8,
+            sfx: true,
+            sfx_volume: 0.5,
 
             busy_cpu: 35.0,
             stressed_cpu: 70.0,
@@ -146,6 +167,12 @@ impl Default for Settings {
             ram_alert_pct: 92.0,
             water_every_min: 0.0,
             break_every_min: 0.0,
+            weather: false, // switched on by picking a city
+            weather_place: String::new(),
+            weather_lat: 0.0,
+            weather_lon: 0.0,
+            weather_every_h: 6.0,
+            weather_last: 0,
 
             update_check: true,
         }
@@ -178,6 +205,14 @@ impl Value for bool {
     }
 }
 impl Value for u8 {
+    fn to_text(&self) -> String {
+        format!("{self}")
+    }
+    fn from_text(s: &str) -> Option<Self> {
+        s.parse().ok()
+    }
+}
+impl Value for u64 {
     fn to_text(&self) -> String {
         format!("{self}")
     }
@@ -241,10 +276,11 @@ fields!(
     eyes_follow, blinking, effects, smooth_60fps, fur_amount, fur_length, fur_thickness, fur_sway,
     fur_speed, head_tuft, body_fuzz, fur_contrast, walk, walk_speed, walk_range, walk_pause, on_top,
     bounce, jump_height, hearts, sleep, sleep_after_min, wake_on_hover, chattiness, bubble_time,
-    text_size, greet, react_to_moods, ride_comments, busy_cpu, stressed_cpu, overheat_cpu,
+    text_size, greet, react_to_moods, ride_comments, voice, voice_all, voice_cute, voice_volume, sfx, sfx_volume, busy_cpu, stressed_cpu, overheat_cpu,
     overheat_secs, stuffed_ram, cpu_smoothing, disk_alert, disk_drive, disk_alert_gb,
     disk_alert_pct, disk_alert_every_min, ram_alert, ram_alert_pct, water_every_min,
-    break_every_min, update_check,
+    break_every_min, weather, weather_place, weather_lat, weather_lon, weather_every_h, weather_last,
+    update_check,
 );
 
 impl Settings {
@@ -290,6 +326,9 @@ impl Settings {
         self.chattiness = self.chattiness.min(3);
         self.text_size = self.text_size.clamp(10.0, 24.0);
         self.cpu_smoothing = self.cpu_smoothing.clamp(0.0, 0.95);
+        self.voice_volume = self.voice_volume.clamp(0.0, 1.0);
+        self.sfx_volume = self.sfx_volume.clamp(0.0, 1.0);
+        self.weather_every_h = self.weather_every_h.clamp(1.0, 24.0);
         self.stressed_cpu = self.stressed_cpu.max(self.busy_cpu + 1.0);
         self.overheat_cpu = self.overheat_cpu.max(self.stressed_cpu + 1.0);
         self.sleep_after_min = self.sleep_after_min.max(0.25);

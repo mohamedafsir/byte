@@ -1,0 +1,29 @@
+# misaki-rs 0.12.0 by Michele Yin (MIT, see LICENSE), trimmed for Byte: US English only, with its
+# dictionary compressed and its sentence tagger in 8 bits instead of 32. Changed files: src/data.rs
+# and Tagger::load in src/spacy_tagger.rs.
+[package]
+name = "misaki-rs"
+version = "0.12.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/MicheleYin/misaki-rs"
+
+[features]
+espeak = []
+gb = []
+silver = []
+
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+fancy-regex = "0.13"
+log = "0.4"
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+num2words = "0.4"
+regex = "1.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+unicode-normalization = "0.1"

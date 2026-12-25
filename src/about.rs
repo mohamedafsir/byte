@@ -790,8 +790,8 @@ impl Pet {
             (Icon::Mail, "Email", &format!("mailto:{AUTHOR_EMAIL}")),
         ];
         big_card(ui, one, AUTHOR_NAME, &BLUE_CARD, &me, &links, |p, r, hot| {
-            waving_flag(p, Rect::from_min_size(r.min + vec2(15.0, 15.0), vec2(74.0, 38.1)), flag, t, hot);
-            let x = r.left() + 103.0;
+            waving_flag(p, Rect::from_min_size(r.min + vec2(15.0, 23.0), vec2(46.0, 23.7)), flag, t, hot);
+            let x = r.left() + 74.0;
             one_line(p, pos2(x, r.top() + 25.0), AUTHOR_NAME, bold(15.0), TEXT, r.right() - x - 40.0);
             let y = r.top() + 45.0;
             let before = p.text(pos2(x, y), Align2::LEFT_CENTER, "Made with", font(13.0), LINK);

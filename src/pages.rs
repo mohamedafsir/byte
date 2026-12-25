@@ -6,6 +6,9 @@ use sysinfo::System;
 use crate::about::{BLUE, GRAY, Icon, NARROW, RED, bold, button, button_width, card, font, full_row, one_line, DIM, TEXT};
 use crate::controls::{Unit, group};
 use crate::settings::{ColorMode, Settings};
+use crate::sfx::Sound;
+use crate::voice::Download;
+use crate::weather::Search;
 use crate::{MOODS, Mood, Pet, Tab, fmt_bytes, fmt_duration, home_position, install, update, win};
 
 const SWATCHES: [(Color32, &str); 6] = [
@@ -40,9 +43,9 @@ impl Pet {
             Tab::Look => ("Look", "Size, color and face. Changes show right away.", mood, ""),
             Tab::Fur => ("Fur", "From smooth to wild. Changes show right away.", mood, ""),
             Tab::Behavior => ("Behavior", "How Byte walks, bounces and sleeps.", mood, "Back to the corner"),
-            Tab::Talking => ("Talking", "What Byte says, and how often.", mood, "Say something"),
+            Tab::Talking => ("Talking", "What Byte says, and how it sounds.", mood, "Say something"),
             Tab::Moods => ("Moods", "What makes Byte busy, stressed or hot.", mood, ""),
-            Tab::Alerts => ("Alerts", "Warnings and healthy reminders.", self.fill("{drive} has {free} free."), "Check the drive"),
+            Tab::Alerts => ("Alerts", "Warnings, reminders and the weather.", self.fill("{drive} has {free} free."), "Check the drive"),
             Tab::Details => ("Details", "Your PC in numbers, updated every second.", mood, ""),
             Tab::App | Tab::About => ("App", "Updates, startup and removing Byte.", format!("Version {}", install::VERSION), "Quit Byte"),
         };
@@ -75,7 +78,7 @@ impl Pet {
                     self.stats.read_disks();
                     let low = self.stats.disk_low(&self.settings);
                     let text = self.fill(if low { "Your {drive} drive has only {free} free. Time to clean up!" } else { "Your {drive} drive is fine: {free} free." });
-                    self.say(text, 6.0);
+                    self.answer(text, 6.0);
                 }
                 _ => ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close),
             }
@@ -187,6 +190,39 @@ impl Pet {
                 s.chattiness = i as u8;
             }
         });
+        if self.voice.installed() {
+            group(ui, "Voice", |r| {
+                r.switch(Icon::Chat, "Speak out loud", "Byte talks to you. It stays quiet while a full-screen app is open.", &mut s.voice);
+                let hint = if s.voice_all { "Every speech bubble." } else { "Warnings, reminders, weather, updates, and when you click Byte." };
+                if let Some(i) = r.choice(Icon::Bell, "What to say", hint, Some(s.voice_all as usize), &["Important only", "Everything"]) {
+                    s.voice_all = i == 1;
+                }
+                if let Some(i) = r.choice(Icon::Smile, "Style", "How the voice sounds. Press Say something to hear it.", Some(s.voice_cute as usize), &["Natural", "Cute"]) {
+                    s.voice_cute = i == 1;
+                }
+                r.slider(Icon::Wave, "Volume", "How loud Byte speaks.", &mut s.voice_volume, 0.0..=1.0, Unit::Percent);
+            });
+        } else {
+            group(ui, "Voice", |r| {
+                let state = self.voice.download();
+                if let Download::Getting(f) = state {
+                    r.meter(Icon::Download, "Downloading the voice", &format!("{:.0}%", f * 100.0), f, crate::about::ACCENT);
+                    return;
+                }
+                let (hint, text) = match &state {
+                    Download::Failed(why) => (why.as_str(), "Try again"),
+                    _ => ("Byte can speak out loud. 15 MB from GitHub, then it works without internet.", "Download voice"),
+                };
+                if r.action(Icon::Download, "Give Byte a voice", hint, text, BLUE) {
+                    self.voice.start_download();
+                }
+            });
+        }
+        let mut try_sound = false;
+        group(ui, "Sound effects", |r| {
+            try_sound = r.switch(Icon::Bell, "Cute little sounds", "Boops, pops and chimes. They work with or without the voice.", &mut s.sfx) && s.sfx;
+            r.slider(Icon::Wave, "Effects volume", "How loud the little sounds are.", &mut s.sfx_volume, 0.0..=1.0, Unit::Percent);
+        });
         group(ui, "Speech bubbles", |r| {
             r.slider(Icon::Clock, "Bubble time", "How long speech bubbles stay up.", &mut s.bubble_time, 0.4..=3.0, Unit::Percent);
             r.slider(Icon::Letter, "Text size", "The size of the letters in speech bubbles.", &mut s.text_size, 10.0..=24.0, Unit::Plain(" pt"));
@@ -196,6 +232,9 @@ impl Pet {
             r.switch(Icon::Chip, "React to mood changes", "\"Phew, Chrome is making me sweat!\" and \"Oh, you're back!\"", &mut s.react_to_moods);
             r.switch(Icon::Walk, "Comment when carried", "\"Wheee!\" when you drag Byte around.", &mut s.ride_comments);
         });
+        if try_sound {
+            self.sound(Sound::Boop);
+        }
     }
 
     pub fn page_moods(&mut self, ui: &mut Ui) {
@@ -256,6 +295,38 @@ impl Pet {
             r.slider(Icon::Drop, "Drink water every", &water, &mut s.water_every_min, 0.0..=180.0, Unit::Plain(" min"));
             r.slider(Icon::Cup, "Take a break every", &rest, &mut s.break_every_min, 0.0..=180.0, Unit::Plain(" min"));
         });
+        let mut ask = false;
+        group(ui, "Weather", |r| {
+            let place = if s.weather_place.is_empty() { "Pick your city below first.".to_string() } else { format!("For {}.", s.weather_place) };
+            r.switch(Icon::Sun, "Tell me the weather", &place, &mut s.weather);
+            s.weather &= !s.weather_place.is_empty();
+            if r.text(Icon::Page, "Your city", "Type its name, then pick it from the list.", &mut self.weather.query, "Search a city") {
+                self.weather.typed();
+            }
+            match self.weather.search() {
+                Search::Nothing => {}
+                Search::Busy => r.note("Searching..."),
+                Search::Failed => r.note("Could not search. Is the internet working?"),
+                Search::Found(list) if list.is_empty() => r.note("No city found with that name."),
+                Search::Found(list) => {
+                    for p in list {
+                        if r.pick(&p.name) {
+                            (s.weather_place, s.weather_lat, s.weather_lon, s.weather) = (p.name, p.lat, p.lon, true);
+                            self.weather.clear_search();
+                            ask = true;
+                        }
+                    }
+                }
+            }
+            r.slider(Icon::Clock, "Tell it every", "Only while you're at the PC.", &mut s.weather_every_h, 1.0..=24.0, Unit::Plain(" h"));
+            if !s.weather_place.is_empty() {
+                let text = if self.weather.is_busy() { "Looking..." } else { "Tell me now" };
+                ask |= r.action(Icon::Chat, "Weather now", "From open-meteo.com. Only your city is sent.", text, GRAY);
+            }
+        });
+        if ask {
+            self.weather.ask(s);
+        }
         // Restart the countdowns when the interval changes a lot.
         self.next_water = self.next_water.min(s.water_every_min * 60.0);
         self.next_break = self.next_break.min(s.break_every_min * 60.0);

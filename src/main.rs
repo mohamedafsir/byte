@@ -10,7 +10,11 @@ mod controls;
 mod install;
 mod pages;
 mod settings;
+mod sfx;
+mod talk;
 mod update;
+mod voice;
+mod weather;
 
 use std::f32::consts::PI;
 use std::sync::Arc;
@@ -19,6 +23,8 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2};
 use egui::emath::TSTransform;
 use settings::{ColorMode, Settings};
+use sfx::Sound;
+use talk::{Kind, Remark};
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
 
 /// Window size in points at size 100%. The pet sits at the bottom; the top is room for bubbles.
@@ -491,6 +497,7 @@ impl Mood {
 struct Bubble {
     text: String,
     left: f32,
+    news: bool,
 }
 
 struct Heart {
@@ -579,6 +586,15 @@ struct Pet {
     /// Clicks currently go through the empty part of the window to whatever is behind it.
     passthrough: bool,
     updater: update::Updater,
+    voice: voice::Voice,
+    weather: weather::Weather,
+    /// Remarks waiting until Byte has finished what it is saying.
+    waiting: talk::Queue,
+    /// The bubble of the remark that is about to be spoken. It appears together with the voice.
+    next_bubble: Option<Bubble>,
+    sfx: sfx::Player,
+    /// When the last sound effect started.
+    sfx_at: Option<Instant>,
 
     // Fun numbers for the Details page.
     started: Instant,
@@ -650,6 +666,12 @@ impl Pet {
             signal,
             passthrough: false,
             updater: update::Updater::new(),
+            voice: voice::Voice::new(),
+            weather: weather::Weather::new(),
+            waiting: talk::Queue::default(),
+            next_bubble: None,
+            sfx: sfx::Player::default(),
+            sfx_at: None,
             started: Instant::now(),
             last_frame: Instant::now(),
             pokes: 0,
@@ -691,8 +713,57 @@ impl Pet {
         options[i.min(options.len() - 1)]
     }
 
+    fn sound(&mut self, sound: Sound) {
+        if self.settings.sfx && !voice::should_be_quiet() {
+            self.sfx.play(sound, self.settings.sfx_volume);
+            self.sfx_at = Some(Instant::now());
+        }
+    }
+
+    /// Small talk: a bubble, and only out loud if everything should be.
     fn say(&mut self, text: impl Into<String>, secs: f32) {
-        self.bubble = Some(Bubble { text: text.into(), left: secs * self.settings.bubble_time });
+        self.remark(Remark::new(text.into(), secs, Kind::Chat));
+    }
+
+    /// The answer to a click: a bubble, and out loud.
+    fn answer(&mut self, text: impl Into<String>, secs: f32) {
+        self.remark(Remark::new(text.into(), secs, Kind::Answer));
+    }
+
+    /// Something you should know: a bubble, and out loud.
+    fn tell(&mut self, text: impl Into<String>, secs: f32) {
+        self.remark(Remark::new(text.into(), secs, Kind::News));
+    }
+
+    fn remark(&mut self, new: Remark) {
+        // Byte finishes its sentence first, and gives you time to read the news.
+        if self.voice.is_talking() || (self.news_on_screen() && new.kind != Kind::Answer) {
+            self.waiting.push(new);
+            return;
+        }
+        let Remark { text, secs, kind, .. } = new;
+        if self.settings.voice && (kind != Kind::Chat || self.settings.voice_all) && self.voice.installed() && !voice::should_be_quiet() {
+            self.voice.say(&text, self.settings.voice_cute, self.settings.voice_volume);
+        }
+        let bubble = Bubble { text, left: secs * self.settings.bubble_time, news: kind == Kind::News };
+        if self.voice.is_preparing() {
+            self.next_bubble = Some(bubble);
+        } else {
+            self.show_bubble(bubble);
+        }
+    }
+
+    fn news_on_screen(&self) -> bool {
+        self.bubble.as_ref().is_some_and(|b| b.news)
+    }
+
+    fn show_bubble(&mut self, bubble: Bubble) {
+        self.bubble = Some(bubble);
+        self.next_bubble = None;
+        // A pop, unless there is already a sound for what just happened, or a voice.
+        if !self.voice.is_talking() && self.sfx_at.is_none_or(|t| t.elapsed() > Duration::from_millis(600)) {
+            self.sound(Sound::Pop);
+        }
     }
 
     fn fill(&self, template: &str) -> String {
@@ -801,8 +872,30 @@ impl Pet {
             h.age += dt;
         }
         self.hearts.retain(|h| h.age < 1.4);
+        self.voice.tick();
+        if self.voice.arrived() {
+            self.settings.voice = true;
+            self.tell("Hi! This is my voice. Do you like it?", 6.0);
+        }
+        if !self.settings.voice {
+            self.voice.stop();
+        }
+        if !self.voice.is_preparing() {
+            if let Some(bubble) = self.next_bubble.take() {
+                self.show_bubble(bubble);
+            }
+        }
+        if !self.voice.is_talking() {
+            if let Some(next) = self.waiting.next(self.news_on_screen()) {
+                self.remark(next);
+            }
+        }
         if let Some(b) = &mut self.bubble {
             b.left -= dt;
+            // Stay up until it has been said.
+            if self.voice.is_talking() {
+                b.left = b.left.max(0.8);
+            }
             if b.left <= 0.0 {
                 self.bubble = None;
             }
@@ -816,6 +909,9 @@ impl Pet {
         if new_mood == self.mood || self.preview_mood.is_some() {
             return;
         }
+        if self.mood == Mood::Sleepy {
+            self.sound(Sound::Wake);
+        }
         if self.settings.react_to_moods {
             let line = match (self.mood, new_mood) {
                 (Mood::Sleepy, _) => Some("Oh! You're back!"),
@@ -826,30 +922,43 @@ impl Pet {
             };
             if let Some(line) = line {
                 let text = self.fill(line);
-                self.say(text, 5.0);
+                if new_mood == Mood::Overheated { self.tell(text, 5.0) } else { self.say(text, 5.0) }
             }
         }
         self.mood = new_mood;
+        if new_mood == Mood::Sleepy {
+            self.sound(Sound::Sleep);
+        }
     }
 
     /// Unprompted remarks, warnings and reminders.
     fn alerts(&mut self, dt: f32) {
         let awake = self.mood != Mood::Sleepy;
-        let free_to_talk = awake && self.bubble.is_none() && self.drag.is_none();
+        let free_to_talk = awake && self.bubble.is_none() && self.next_bubble.is_none() && self.drag.is_none();
 
         self.updater.tick(self.settings.update_check);
         if free_to_talk {
             match self.updater.take_news() {
                 Some(update::News::Available(v)) => {
-                    self.say(format!("A new version of me is out: {v}! Right-click me to update."), 10.0);
+                    self.tell(format!("A new version of me is out: {v}! Right-click me to update."), 10.0);
                     return;
                 }
                 Some(update::News::Failed(why)) => {
-                    self.say(format!("I couldn't update. {why}"), 8.0);
+                    self.tell(format!("I couldn't update. {why}"), 8.0);
                     return;
                 }
                 None => {}
             }
+        }
+
+        self.weather.tick(&self.settings, awake);
+        if let Some((text, worked)) = self.weather.take() {
+            if worked {
+                self.settings.weather_last = weather::now();
+            }
+            self.sound(Sound::Chime);
+            self.tell(text, 9.0);
+            return;
         }
 
         self.next_disk_warning -= dt;
@@ -857,7 +966,8 @@ impl Pet {
             self.next_disk_warning = self.settings.disk_alert_every_min * 60.0;
             if self.settings.disk_alert && self.stats.disk_low(&self.settings) {
                 let text = self.fill("Psst... your {drive} drive has only {free} free.");
-                self.say(text, 7.0);
+                self.sound(Sound::Chime);
+                self.tell(text, 7.0);
                 return;
             }
         }
@@ -866,7 +976,8 @@ impl Pet {
         if self.settings.ram_alert && self.stats.mem > self.settings.ram_alert_pct && self.next_ram_alert <= 0.0 && free_to_talk {
             self.next_ram_alert = 600.0;
             let text = self.fill("RAM is {mem}% full! {top} is using a lot. Maybe close a few apps?");
-            self.say(text, 7.0);
+            self.sound(Sound::Chime);
+            self.tell(text, 7.0);
             return;
         }
 
@@ -877,7 +988,8 @@ impl Pet {
                 if self.next_water <= 0.0 && free_to_talk {
                     self.next_water = self.settings.water_every_min * 60.0;
                     let line = self.pick(&["Time for a sip of water!", "Hydration check! Drink some water.", "Water break? Your brain will thank you."]);
-                    self.say(line, 7.0);
+                    self.sound(Sound::Chime);
+                    self.tell(line, 7.0);
                     return;
                 }
             }
@@ -886,7 +998,8 @@ impl Pet {
                 if self.next_break <= 0.0 && free_to_talk {
                     self.next_break = self.settings.break_every_min * 60.0;
                     let line = self.pick(&["You've been at it a while. Stretch break?", "Look away from the screen for 20 seconds!", "Stand up, stretch, roll your shoulders!"]);
-                    self.say(line, 8.0);
+                    self.sound(Sound::Chime);
+                    self.tell(line, 8.0);
                     return;
                 }
             }
@@ -914,6 +1027,7 @@ impl Pet {
 
     fn poke(&mut self) {
         self.pokes += 1;
+        self.sound(Sound::Boop);
         self.jump = JUMP_TIME;
         if self.settings.hearts {
             for i in 0..3 {
@@ -922,13 +1036,13 @@ impl Pet {
             }
         }
         let text = self.reaction();
-        self.say(text, 5.0);
+        self.answer(text, 5.0);
         self.next_walk_in = self.next_walk_in.max(3.0);
     }
 
     fn start_update(&mut self) {
         self.updater.install_now();
-        self.say("Getting my update! I'll be right back.", 20.0);
+        self.answer("Getting my update! I'll be right back.", 20.0);
     }
 
     fn go_home(&mut self, ctx: &egui::Context) {
@@ -980,12 +1094,17 @@ impl Pet {
             self.awake_until = self.t + 20.0;
             self.refresh_mood();
         }
+        // The mouse is on Byte, so a click may follow: warm up the voice.
+        if resp.hovered() && self.settings.voice && self.voice.installed() {
+            self.voice.get_ready();
+        }
         // Drag: move the window ourselves so Byte keeps animating while carried.
         if resp.drag_started() {
             if let Some(c) = win::cursor_pos() {
                 self.drag = Some(Drag { cursor_start: c, win_start: self.pos });
                 self.walk_target = None;
                 self.rides += 1;
+                self.sound(Sound::Lift);
                 if self.settings.ride_comments {
                     let line = self.pick(&["Wheee!", "Whoa!", "Where are we going?", "Up we go!"]);
                     self.say(line, 2.5);
@@ -997,6 +1116,7 @@ impl Pet {
             if resp.drag_stopped() || !still_down {
                 self.drag = None;
                 self.next_walk_in = 10.0;
+                self.sound(Sound::Land);
                 if self.settings.ride_comments {
                     let line = self.pick(&["Thanks for the ride!", "Nice spot.", "Phew, solid ground."]);
                     self.say(line, 3.0);
@@ -1041,6 +1161,10 @@ impl Pet {
             ui.separator();
             ui.checkbox(&mut self.settings.walk, "Walk around");
             ui.checkbox(&mut self.settings.on_top, "Stay on top");
+            if self.voice.installed() {
+                ui.checkbox(&mut self.settings.voice, "Speak out loud");
+            }
+            ui.checkbox(&mut self.settings.sfx, "Sound effects");
             if ui.checkbox(&mut self.autostart, "Start with Windows").changed() {
                 install::set_autostart(self.autostart);
                 self.autostart = install::autostart_enabled();
@@ -1651,6 +1775,8 @@ fn reset_page(s: &mut Settings, tab: Tab) {
         Tab::Talking => {
             (s.chattiness, s.bubble_time, s.text_size, s.greet, s.react_to_moods, s.ride_comments) =
                 (d.chattiness, d.bubble_time, d.text_size, d.greet, d.react_to_moods, d.ride_comments);
+            (s.voice, s.voice_all, s.voice_cute, s.voice_volume) = (d.voice, d.voice_all, d.voice_cute, d.voice_volume);
+            (s.sfx, s.sfx_volume) = (d.sfx, d.sfx_volume);
         }
         Tab::Moods => {
             (s.busy_cpu, s.stressed_cpu, s.overheat_cpu, s.overheat_secs, s.stuffed_ram, s.cpu_smoothing) =
@@ -1659,6 +1785,7 @@ fn reset_page(s: &mut Settings, tab: Tab) {
         Tab::Alerts => {
             (s.disk_alert, s.disk_alert_gb, s.disk_alert_pct, s.disk_alert_every_min) = (d.disk_alert, d.disk_alert_gb, d.disk_alert_pct, d.disk_alert_every_min);
             (s.ram_alert, s.ram_alert_pct, s.water_every_min, s.break_every_min) = (d.ram_alert, d.ram_alert_pct, d.water_every_min, d.break_every_min);
+            (s.weather, s.weather_every_h) = (d.weather, d.weather_every_h);
         }
         Tab::Details | Tab::App | Tab::About => {}
     }
@@ -1767,7 +1894,7 @@ fn run_gallery() -> eframe::Result<()> {
         "Byte gallery",
         options,
         Box::new(|cc| {
-            let mut pet = Pet::new(pos2(0.0, 0.0), &cc.egui_ctx, Settings::default(), Hello::Normal, None).map_err(|e| format!("{e}"))?;
+            let mut pet = Pet::new(pos2(0.0, 0.0), &cc.egui_ctx, Settings { voice: false, sfx: false, ..Default::default() }, Hello::Normal, None).map_err(|e| format!("{e}"))?;
             pet.bubble = None;
             Ok(Box::new(Gallery { pet }))
         }),
@@ -1794,7 +1921,7 @@ impl eframe::App for Gallery {
             self.pet.mood = mood;
             self.pet.color = mood.color();
             // Show the speech bubble on the calm one so its style is visible too.
-            self.pet.bubble = (mood == Mood::Calm).then(|| Bubble { text: "Boop! CPU is only 12%. Easy day!".into(), left: 10.0 });
+            self.pet.bubble = (mood == Mood::Calm).then(|| Bubble { text: "Boop! CPU is only 12%. Easy day!".into(), left: 10.0, news: false });
             self.pet.draw(ui.painter(), cell, look_at, false);
             ui.painter().text(
                 pos2(cell.center().x, cell.bottom() + 20.0),

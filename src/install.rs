@@ -87,9 +87,25 @@ pub fn install() -> Result<PathBuf, String> {
         return Err(format!("could not copy Byte to {}: {last_err}", dst.display()));
     }
 
+    // The voice, if it came along. Without it Byte works the same, just silently.
+    let voice = dir.join(crate::voice::HELPER);
+    let new_voice = src.with_file_name(crate::voice::HELPER);
+    if new_voice.exists() {
+        // The old one leaves by itself right after Byte does.
+        let copied = (0..20).any(|_| {
+            let ok = std::fs::copy(&new_voice, &voice).is_ok();
+            if !ok {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            ok
+        });
+        if !copied {
+            return Err(format!("could not copy the voice to {}", voice.display()));
+        }
+    }
+
     // Settings > Apps entry.
     let exe = dst.to_string_lossy().into_owned();
-    let size_kb = std::fs::metadata(&dst).map_or(0, |m| (m.len() / 1024) as u32);
     let key = RegKey::create(UNINSTALL_KEY).ok_or("could not write the uninstall entry")?;
     key.set_str("DisplayName", "Byte (desktop pet)");
     key.set_str("DisplayIcon", &format!("{exe},0"));
@@ -98,7 +114,7 @@ pub fn install() -> Result<PathBuf, String> {
     key.set_str("InstallLocation", &dir.to_string_lossy());
     key.set_str("UninstallString", &format!("\"{exe}\" --uninstall"));
     key.set_str("QuietUninstallString", &format!("\"{exe}\" --uninstall --quiet"));
-    key.set_dword("EstimatedSize", size_kb);
+    key.set_dword("EstimatedSize", size_kb(&dir));
     key.set_dword("NoModify", 1);
     key.set_dword("NoRepair", 1);
     drop(key);
@@ -111,6 +127,17 @@ pub fn install() -> Result<PathBuf, String> {
         let _ = create_shortcut(&lnk, &dst);
     }
     Ok(dst)
+}
+
+fn size_kb(dir: &Path) -> u32 {
+    [EXE_NAME, crate::voice::HELPER].iter().filter_map(|f| std::fs::metadata(dir.join(f)).ok()).map(|m| (m.len() / 1024) as u32).sum()
+}
+
+/// Corrects the size shown in Settings > Apps after the voice was added.
+pub fn update_size() {
+    if let (true, Some(dir), Some(key)) = (is_installed_copy(), install_dir(), RegKey::open(UNINSTALL_KEY, KEY_SET_VALUE)) {
+        key.set_dword("EstimatedSize", size_kb(&dir));
+    }
 }
 
 /// Removes Byte completely (asks first unless `quiet`).

@@ -4,14 +4,14 @@
 
 # Byte
 
-**A furry little desktop pet for Windows that shows how your PC is feeling.**
+**A furry little desktop pet for Windows that shows how your PC is feeling, and tells you out loud.**
 
 [![Latest version](https://img.shields.io/github/v/release/mohamedafsir/byte?label=version&color=3ecf8e)](https://github.com/mohamedafsir/byte/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mohamedafsir/byte/total?color=3ecf8e)](https://github.com/mohamedafsir/byte/releases)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Moods](#-moods) · [Features](#-features) · [Download](#-download) · [Settings](#-settings) · [Privacy](#-privacy) · [Build](#-build-from-source)
+[Moods](#-moods) · [Voice](#-voice-sounds-and-weather) · [Features](#-features) · [Download](#-download) · [Settings](#-settings) · [Privacy](#-privacy) · [Build](#-build-from-source)
 
 </div>
 
@@ -19,7 +19,7 @@
 
 Byte sits above your taskbar and lives off your PC's workload. When things are quiet, it's green and happy. When an app hogs the processor, it frowns, sweats and finally steams. You can see how your PC is doing without opening Task Manager.
 
-It's written in Rust, comes as one small `.exe`, and needs no admin rights.
+It's written in Rust, comes as one small `.exe`, and needs no admin rights. New in version 2: Byte can talk, make little sounds and tell you the weather.
 
 ## 🌡️ Moods
 
@@ -34,6 +34,17 @@ It's written in Rust, comes as one small `.exe`, and needs no admin rights.
 | **Asleep** | You've been away for 2 minutes | Blue, eyes closed, "Zzz" |
 
 You can change every one of these limits in Settings.
+
+## 🔊 Voice, sounds and weather
+
+![The voice and sound settings, and Byte telling the weather](docs/images/voice.png)
+
+- **A real voice.** Press **Download voice** on the Talking page (15 MB, once). After that Byte speaks without internet: nothing you hear is made online.
+- **Only what matters.** Byte says warnings, reminders, the weather and answers to your clicks out loud, and keeps small talk to its speech bubble. Prefer everything out loud? That's one click.
+- **Little sound effects.** Boops, pops and chimes, with their own switch and volume. Use the voice, the sounds, both or neither.
+- **The weather for your city.** Search your city on the Alerts page, and Byte tells you the weather every six hours, or as often as you like.
+
+Byte stays quiet while a full-screen app or game is open.
 
 ## ✨ Features
 
@@ -58,6 +69,9 @@ Byte is also a pet: click it and it hops, drag it and it enjoys the ride, leave 
 
 1. Get **`Byte.exe`** from the [latest release](https://github.com/mohamedafsir/byte/releases/latest).
 2. Open it. Byte installs itself for your user account and appears on your desktop.
+3. Want Byte to talk? Go to **Settings > Talking** and press **Download voice**.
+
+You don't need to download `Byte-voice.exe` yourself: that's the file the button gets for you.
 
 Byte isn't code-signed, so Windows SmartScreen may warn you the first time. If you trust the download, choose **More info**, then **Run anyway**.
 
@@ -74,9 +88,9 @@ Right-click Byte and choose **Settings...**, or open Byte again from the Start m
 | **Look** | Size, see-through level, color, antenna, cheeks, shadow, eyes |
 | **Fur** | Presets, amount, length, thickness, sway |
 | **Behavior** | Staying on top, walking, bouncing, sleeping |
-| **Talking** | How chatty Byte is, bubble time, text size |
+| **Talking** | How chatty Byte is, the voice, sound effects, bubble time, text size |
 | **Moods** | The CPU and memory limits for each mood |
-| **Alerts** | Low disk space, high memory use, water and break reminders |
+| **Alerts** | Low disk space, high memory use, water and break reminders, the weather |
 | **App** | Updates, starting with Windows, shortcuts, uninstalling |
 | **About** | Contact links, updates, details for a bug report, the license. Byte lives here too: click it! |
 
@@ -86,7 +100,15 @@ Right-click Byte and choose **Settings...**, or open Byte again from the Start m
 
 Everything Byte reads about your PC stays on your PC. There are no ads, no tracking and no accounts.
 
-Byte goes online for one thing: it asks GitHub whether a newer version is out, when it starts and twice a day. Turn off **Check for updates automatically** on the App page and it won't. An update is only installed if it exactly matches the checksum GitHub lists for it.
+Byte goes online for these things only:
+
+| What | When | What is sent |
+| --- | --- | --- |
+| **Updates** from GitHub | When it starts and twice a day. Turn it off on the App page. | Nothing about you |
+| **The voice** from GitHub | Once, when you press Download voice | Nothing about you |
+| **The weather** from [Open-Meteo](https://open-meteo.com) | Off until you pick a city | The city you type and where it is |
+
+Updates and the voice are only installed if they exactly match the checksum GitHub lists for them. The voice itself is made on your PC.
 
 Settings are saved in `%APPDATA%\Byte\settings.ini`.
 
@@ -111,12 +133,19 @@ The app is written to `target\release\byte-pet.exe`. Opening it installs Byte. T
 .\target\release\byte-pet.exe --no-install
 ```
 
+The voice is a separate program in the `voice` folder. Put it next to Byte's `.exe` as `Byte-voice.exe`:
+
+```powershell
+cd voice
+cargo build --release
+```
+
 <details>
 <summary><b>Publishing a new version</b></summary>
 
-1. Raise `version` in `Cargo.toml` and build without extra features.
+1. Raise `version` in `Cargo.toml` and build Byte without extra features. Build the voice too.
 2. Rename `target\release\byte-pet.exe` to `Byte.exe`.
-3. Create a GitHub release tagged with the same version, such as `v1.1.0`, and attach `Byte.exe`.
+3. Create a GitHub release tagged with the same version, such as `v2.0.0`, and attach `Byte.exe` and `voice\target\release\Byte-voice.exe`. Each version of Byte gets its voice from its own release.
 
 Everyone who already has Byte will be told about it.
 
@@ -128,12 +157,16 @@ Everyone who already has Byte will be told about it.
 | --- | --- |
 | [egui](https://github.com/emilk/egui) | Windows, drawing and the Settings pages |
 | [sysinfo](https://github.com/GuillaumeGomez/sysinfo) | CPU, memory, network and drive numbers |
+| [Kitten TTS 2 Nano](https://huggingface.co/KittenML/kitten-tts-2-nano) | Byte's voice, Serena (Apache 2.0) |
+| [rten](https://github.com/robertknight/rten) | Running the voice on your PC |
+| [misaki-rs](https://crates.io/crates/misaki-rs) | Turning words into sounds (MIT) |
+| [Open-Meteo](https://open-meteo.com) | The weather (CC BY 4.0) |
 | [Sculta](https://github.com/wrong-nebula/sculta) | Modeling Byte's 3D body |
 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Flag_of_Sri_Lanka.svg) | The Sri Lankan flag (public domain) |
 
 ## 📄 License
 
-Byte is free software under the [MIT License](LICENSE).
+Byte is free software under the [MIT License](LICENSE). The voice model in `voice/model` is under the [Apache License 2.0](voice/model/LICENSE).
 
 <div align="center">
 

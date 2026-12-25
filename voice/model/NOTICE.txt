@@ -1,0 +1,5 @@
+Byte's voice is "Serena" from Kitten TTS 2 Nano by KittenML, licensed under Apache 2.0:
+https://huggingface.co/KittenML/kitten-tts-2-nano
+skeleton.z and weights.z are their kitten_tts_2_nano_en_int4.onnx, repacked with tools/pack.py and
+tools/compress.py. serena.z is one voice out of their voices_en.npz. vocab.json is unchanged.
+The license text is in the file LICENSE next to this one.

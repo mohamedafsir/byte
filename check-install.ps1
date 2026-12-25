@@ -10,3 +10,5 @@ $proc = Get-Process Byte -ErrorAction SilentlyContinue
 "Settings > Apps   : $(if ($app) { "$($app.DisplayName) v$($app.DisplayVersion)" } else { 'MISSING' })"
 if (Test-Path $exe) { $i = Get-Item $exe; "Installed build   : $($i.LastWriteTime)  ($([math]::Round($i.Length / 1MB, 1)) MB)" }
 "Running           : $(if ($proc) { 'yes, PID ' + ($proc.Id -join ', ') + ' from ' + $proc[0].Path } else { 'no' })"
+$voice = Join-Path $env:LOCALAPPDATA 'Programs\Byte\Byte-voice.exe'
+"Voice             : $(if (Test-Path $voice) { "installed ($([math]::Round((Get-Item $voice).Length / 1MB, 1)) MB)" } else { 'not installed' }), $(if (Get-Process Byte-voice -ErrorAction SilentlyContinue) { 'ready to talk' } else { 'resting' })"

@@ -249,6 +249,33 @@ impl Rows<'_> {
         });
     }
 
+    /// A box to type in. Returns true when the text changed.
+    pub fn text(&mut self, sign: Icon, title: &str, hint: &str, v: &mut String, empty: &str) -> bool {
+        let (_, place) = self.row(sign, title, hint, 268.0);
+        let mut child = self.ui.new_child(egui::UiBuilder::new().id_salt((title, "text")).max_rect(place));
+        let edit = egui::TextEdit::singleline(v).hint_text(empty).font(font(14.0)).margin(egui::Margin::symmetric(10, 7)).char_limit(60);
+        let resp = child.add_sized(place.size(), edit);
+        resp.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, title));
+        resp.changed()
+    }
+
+    /// One line of a list to pick from. Returns true when it was clicked.
+    pub fn pick(&mut self, text: &str) -> bool {
+        let (rect, hot) = self.start(36.0, text);
+        let resp = self.ui.interact(rect, self.ui.scope_id().with((text, "pick")), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, text));
+        let p = self.ui.painter();
+        one_line(p, pos2(rect.left() + INDENT, rect.center().y), text, font(14.0), TEXT.lerp_to_gamma(ACCENT, hot), rect.width() - INDENT - EDGE);
+        focus_ring(p, &resp, rect.shrink(2.0));
+        resp.clicked()
+    }
+
+    /// A quiet line of text.
+    pub fn note(&mut self, text: &str) {
+        let (rect, _) = self.start(36.0, text);
+        one_line(self.ui.painter(), pos2(rect.left() + INDENT, rect.center().y), text, font(13.0), DIM, rect.width() - INDENT - EDGE);
+    }
+
     /// A name and a value to read. A value that doesn't fit is shown in full under the mouse.
     pub fn fact(&mut self, sign: Icon, title: &str, value: &str) {
         let (rect, hot) = self.start(41.0, title);

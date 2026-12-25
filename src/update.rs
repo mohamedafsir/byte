@@ -1,6 +1,7 @@
 //! Updates: asks GitHub whether a newer Byte has been released, and installs it when the user
 //! says so. To publish an update: raise `version` in Cargo.toml, build, and create a GitHub
-//! release tagged with that version (like v1.1.0) with the built file attached as Byte.exe.
+//! release tagged with that version (like v1.1.0) with the built file attached as Byte.exe, and the
+//! voice (see voice/) as Byte-voice.exe.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,6 +21,12 @@ const MAX_EXE: usize = 200 << 20;
 pub struct Release {
     pub version: String,
     pub page: String,
+    file: Asset,
+}
+
+/// A file attached to a release.
+#[derive(Clone, PartialEq, Debug)]
+struct Asset {
     url: String,
     size: usize,
     sha256: String,
@@ -184,35 +191,64 @@ fn parse_release(body: &[u8]) -> Result<Release, String> {
     let json: serde_json::Value = serde_json::from_slice(body).map_err(|_| "GitHub sent an unexpected answer.")?;
     let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
     let version = text(&json["tag_name"]).trim_start_matches(['v', 'V']).to_string();
-    let asset = json["assets"]
-        .as_array()
-        .and_then(|list| list.iter().find(|a| a["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(ASSET))))
-        .ok_or(format!("The latest release has no {ASSET}."))?;
+    let file = find_asset(&json, ASSET)?.ok_or(format!("The latest release has no {ASSET}."))?;
+    Ok(Release { version, page: format!("https://github.com/{REPO}/releases/latest"), file })
+}
+
+fn find_asset(release: &serde_json::Value, name: &str) -> Result<Option<Asset>, String> {
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+    let list = release["assets"].as_array();
+    let Some(asset) = list.and_then(|l| l.iter().find(|a| a["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)))) else {
+        return Ok(None);
+    };
     let url = text(&asset["browser_download_url"]);
     let from_repo = url.to_lowercase().starts_with(&format!("https://github.com/{REPO}/releases/download/").to_lowercase());
     if !from_repo && !cfg!(feature = "dev") {
-        return Err("The update has an unexpected download address.".into());
+        return Err("The download has an unexpected address.".into());
     }
-    let sha256 = text(&asset["digest"]).strip_prefix("sha256:").map(str::to_lowercase).ok_or("The update has no checksum.")?;
+    let sha256 = text(&asset["digest"]).strip_prefix("sha256:").map(str::to_lowercase).ok_or("The download has no checksum.")?;
     let size = asset["size"].as_u64().unwrap_or(0) as usize;
-    Ok(Release { version, page: format!("https://github.com/{REPO}/releases/latest"), url, size, sha256 })
+    Ok(Some(Asset { url, size, sha256 }))
+}
+
+/// The voice that belongs to this version of Byte.
+pub fn download_voice(progress: impl Fn(f32)) -> Result<Vec<u8>, String> {
+    let url = format!("https://api.github.com/repos/{REPO}/releases/tags/v{}", install::VERSION);
+    #[cfg(feature = "dev")]
+    let url = std::env::var("BYTE_VOICE_URL").unwrap_or(url);
+    let (status, body) = http_get(&url, MAX_INFO, |_| {})?;
+    let file = match status {
+        200 => {
+            let json = serde_json::from_slice(&body).map_err(|_| "GitHub sent an unexpected answer.")?;
+            find_asset(&json, crate::voice::HELPER)?
+        }
+        404 => None,
+        403 | 429 => return Err("GitHub is busy. Try again later.".into()),
+        _ => return Err(format!("GitHub answered with error {status}.")),
+    };
+    fetch(&file.ok_or("The voice for this version isn't on GitHub yet.")?, progress)
 }
 
 fn download(release: &Release, progress: impl Fn(f32)) -> Result<PathBuf, String> {
-    let total = release.size.max(1) as f32;
-    let (status, data) = http_get(&release.url, MAX_EXE, |got| progress((got as f32 / total).min(1.0)))?;
-    if status != 200 {
-        return Err(format!("The download failed (error {status})."));
-    }
-    // Never run anything that isn't byte for byte the file GitHub lists.
-    if data.len() != release.size || !data.starts_with(b"MZ") || sha256_hex(&data).as_ref() != Some(&release.sha256) {
-        return Err("The download was damaged, so it was not installed.".into());
-    }
+    let data = fetch(&release.file, progress)?;
     let dir = download_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the update: {e}"))?;
     let exe = dir.join(ASSET);
     std::fs::write(&exe, &data).map_err(|e| format!("Could not save the update: {e}"))?;
     Ok(exe)
+}
+
+fn fetch(file: &Asset, progress: impl Fn(f32)) -> Result<Vec<u8>, String> {
+    let total = file.size.max(1) as f32;
+    let (status, data) = http_get(&file.url, MAX_EXE, |got| progress((got as f32 / total).min(1.0)))?;
+    if status != 200 {
+        return Err(format!("The download failed (error {status})."));
+    }
+    // Never run anything that isn't byte for byte the file GitHub lists.
+    if data.len() != file.size || !data.starts_with(b"MZ") || sha256_hex(&data).as_ref() != Some(&file.sha256) {
+        return Err("The download was damaged, so it was not installed.".into());
+    }
+    Ok(data)
 }
 
 fn sha256_hex(data: &[u8]) -> Option<String> {
@@ -243,7 +279,7 @@ fn offline() -> String {
 }
 
 /// Plain GET using Windows' own HTTPS (system proxy and certificates, follows redirects).
-fn http_get(url: &str, max: usize, progress: impl Fn(usize)) -> Result<(u32, Vec<u8>), String> {
+pub fn http_get(url: &str, max: usize, progress: impl Fn(usize)) -> Result<(u32, Vec<u8>), String> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Networking::WinHttp::*;
 
