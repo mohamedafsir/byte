@@ -1,7 +1,7 @@
 //! Updates: asks GitHub whether a newer Byte has been released, and installs it when the user
 //! says so. To publish an update: raise `version` in Cargo.toml, build, and create a GitHub
-//! release tagged with that version (like v1.1.0) with the built file attached as Byte.exe, and the
-//! voice (see voice/) as Byte-voice.exe.
+//! release tagged with that version (like v2.0.0) with the built file attached as Byte.exe, and the
+//! voice (see voice/) in two parts, made with voice/tools/split.py.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -12,10 +12,13 @@ use crate::install;
 /// The GitHub repository whose releases are checked.
 pub const REPO: &str = "mohamedafsir/byte";
 const ASSET: &str = "Byte.exe";
+/// Byte-voice.exe, cut in two so that each upload stays small.
+const VOICE_PARTS: [&str; 2] = ["Byte-voice.1.bin", "Byte-voice.2.bin"];
 const CHECK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 const MAX_INFO: usize = 4 << 20;
 const MAX_EXE: usize = 200 << 20;
+const DAMAGED: &str = "The download was damaged, so it was not installed.";
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Release {
@@ -217,20 +220,28 @@ pub fn download_voice(progress: impl Fn(f32)) -> Result<Vec<u8>, String> {
     #[cfg(feature = "dev")]
     let url = std::env::var("BYTE_VOICE_URL").unwrap_or(url);
     let (status, body) = http_get(&url, MAX_INFO, |_| {})?;
-    let file = match status {
-        200 => {
-            let json = serde_json::from_slice(&body).map_err(|_| "GitHub sent an unexpected answer.")?;
-            find_asset(&json, crate::voice::HELPER)?
-        }
-        404 => None,
+    let release = match status {
+        200 => serde_json::from_slice(&body).map_err(|_| "GitHub sent an unexpected answer.")?,
+        404 => serde_json::Value::Null,
         403 | 429 => return Err("GitHub is busy. Try again later.".into()),
         _ => return Err(format!("GitHub answered with error {status}.")),
     };
-    fetch(&file.ok_or("The voice for this version isn't on GitHub yet.")?, progress)
+    let mut parts = Vec::new();
+    for name in VOICE_PARTS {
+        parts.push(find_asset(&release, name)?.ok_or("The voice for this version isn't on GitHub yet.")?);
+    }
+    let total = parts.iter().map(|p| p.size).sum::<usize>().max(1) as f32;
+    let mut voice = Vec::new();
+    for part in &parts {
+        let before = voice.len() as f32;
+        let data = fetch(part, |f| progress((before + f * part.size as f32) / total))?;
+        voice.extend_from_slice(&data);
+    }
+    program(voice)
 }
 
 fn download(release: &Release, progress: impl Fn(f32)) -> Result<PathBuf, String> {
-    let data = fetch(&release.file, progress)?;
+    let data = program(fetch(&release.file, progress)?)?;
     let dir = download_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the update: {e}"))?;
     let exe = dir.join(ASSET);
@@ -245,10 +256,15 @@ fn fetch(file: &Asset, progress: impl Fn(f32)) -> Result<Vec<u8>, String> {
         return Err(format!("The download failed (error {status})."));
     }
     // Never run anything that isn't byte for byte the file GitHub lists.
-    if data.len() != file.size || !data.starts_with(b"MZ") || sha256_hex(&data).as_ref() != Some(&file.sha256) {
-        return Err("The download was damaged, so it was not installed.".into());
+    if data.len() != file.size || sha256_hex(&data).as_ref() != Some(&file.sha256) {
+        return Err(DAMAGED.into());
     }
     Ok(data)
+}
+
+/// Only lets a Windows program through.
+fn program(data: Vec<u8>) -> Result<Vec<u8>, String> {
+    if data.starts_with(b"MZ") { Ok(data) } else { Err(DAMAGED.into()) }
 }
 
 fn sha256_hex(data: &[u8]) -> Option<String> {

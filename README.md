@@ -71,7 +71,7 @@ Byte is also a pet: click it and it hops, drag it and it enjoys the ride, leave 
 2. Open it. Byte installs itself for your user account and appears on your desktop.
 3. Want Byte to talk? Go to **Settings > Talking** and press **Download voice**.
 
-You don't need to download `Byte-voice.exe` yourself: that's the file the button gets for you.
+You don't need the `Byte-voice` files yourself: the button gets them for you.
 
 Byte isn't code-signed, so Windows SmartScreen may warn you the first time. If you trust the download, choose **More info**, then **Run anyway**.
 
@@ -145,7 +145,7 @@ cargo build --release
 
 1. Raise `version` in `Cargo.toml` and build Byte without extra features. Build the voice too.
 2. Rename `target\release\byte-pet.exe` to `Byte.exe`.
-3. Create a GitHub release tagged with the same version, such as `v2.0.0`, and attach `Byte.exe` and `voice\target\release\Byte-voice.exe`. Each version of Byte gets its voice from its own release.
+3. Create a GitHub release tagged with the same version, such as `v2.0.0`, and attach `Byte.exe` and the two `Byte-voice` files that `python voice\tools\split.py voice\target\release\Byte-voice.exe .` makes. Each version of Byte gets its voice from its own release.
 
 Everyone who already has Byte will be told about it.
 
