@@ -6,6 +6,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod about;
+#[cfg(feature = "dev")]
+mod clip;
 mod controls;
 mod install;
 mod pages;
@@ -61,6 +63,10 @@ fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
 
+    #[cfg(feature = "dev")]
+    if let Some(i) = args.iter().position(|a| a == "--clip") {
+        return clip::run(args.get(i + 1).cloned().unwrap_or("byte.mkv".into()));
+    }
     if has("--gallery") {
         return run_gallery();
     }

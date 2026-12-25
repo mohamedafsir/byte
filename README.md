@@ -13,13 +13,15 @@
 
 [Moods](#-moods) · [Voice](#-voice-sounds-and-weather) · [Features](#-features) · [Download](#-download) · [Settings](#-settings) · [Privacy](#-privacy) · [Build](#-build-from-source)
 
-</div>
+<img src="docs/images/byte.gif" width="800" alt="Byte walks in, says hello, gets stressed and overheats as the CPU climbs, cools down, tells the weather and falls asleep">
 
-![Byte saying hello, next to its Settings window](docs/images/hero.png)
+</div>
 
 Byte sits above your taskbar and lives off your PC's workload. When things are quiet, it's green and happy. When an app hogs the processor, it frowns, sweats and finally steams. You can see how your PC is doing without opening Task Manager.
 
 It's written in Rust, comes as one small `.exe`, and needs no admin rights. New in version 2: Byte can talk, make little sounds and tell you the weather.
+
+![Byte saying hello, next to its Settings window](docs/images/hero.png)
 
 ## 🌡️ Moods
 
