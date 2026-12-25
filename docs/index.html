@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Byte: a furry desktop pet that shows how your PC feels</title>
+<meta name="description" content="Byte is a free, furry desktop pet for Windows. It smiles when your PC is calm, sweats when it works hard, and can tell you out loud.">
+<link rel="canonical" href="https://mohamedafsir.github.io/byte/">
+<link rel="icon" type="image/png" href="site/icon.png">
+<meta name="theme-color" content="#1f2230">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Byte: a furry desktop pet that shows how your PC feels">
+<meta property="og:description" content="Free for Windows 10 and 11. Built with Rust.">
+<meta property="og:url" content="https://mohamedafsir.github.io/byte/">
+<meta property="og:image" content="https://mohamedafsir.github.io/byte/images/share.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Byte in five moods: calm, busy, stressed, overheating and asleep">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@property --mood { syntax: "<color>"; inherits: true; initial-value: #52d397; }
+:root {
+  --mood: #52d397;
+  --back: #1f2230;
+  --deep: #181a26;
+  --raise: #2a2e40;
+  --text: #f1f2f8;
+  --soft: #b4b9cf;
+  --ink: #12141d;
+  color-scheme: dark;
+}
+:root[data-mood="busy"] { --mood: #e8ca55; }
+:root[data-mood="stressed"] { --mood: #f79a55; }
+:root[data-mood="hot"] { --mood: #f4727a; }
+:root[data-mood="asleep"] { --mood: #93a6f0; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--back); color: var(--text); transition: --mood .5s;
+  font: 400 1.0625rem/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+.wrap { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+a { color: var(--mood); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; line-height: 1.12; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.4rem, 5.4vw, 4.1rem); font-weight: 700; letter-spacing: -.025em; }
+h2 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); font-weight: 650; letter-spacing: -.015em; }
+h3 { font-size: 1.15rem; font-weight: 650; }
+p { margin: 0; max-width: 34rem; color: var(--soft); text-wrap: pretty; }
+img { max-width: 100%; height: auto; display: block; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+.brand { display: flex; align-items: center; gap: .6rem; font-weight: 650; font-size: 1.2rem; color: var(--text); text-decoration: none; }
+nav { display: flex; gap: 1.5rem; }
+nav a { color: var(--soft); text-decoration: none; padding-block: .5rem; }
+nav a:hover { color: var(--text); }
+
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 2rem 3rem; align-items: center; padding-block: 1rem 5rem; }
+.hero p { font-size: 1.2rem; margin-block: 1.25rem 2rem; }
+.button {
+  display: inline-block; background: var(--mood); color: var(--ink); font-weight: 650; font-size: 1.1rem;
+  padding: .85rem 1.6rem; border-radius: 10px; text-decoration: none; transition: filter .15s;
+}
+.button:hover { filter: brightness(1.12); }
+.hero small, .get small { display: block; margin-top: .8rem; color: var(--soft); font-size: .95rem; }
+
+.stage { text-align: center; }
+.bubble {
+  position: relative; z-index: 1; display: inline-grid; place-items: center; min-height: 3.2rem; max-width: 20rem;
+  background: #f8f8fa; color: #23252f; border-radius: 14px; padding: .6rem 1.1rem; line-height: 1.35;
+}
+.bubble::after { content: ""; position: absolute; top: 100%; left: calc(50% - 9px); border: 9px solid transparent; border-top-color: #f8f8fa; border-bottom: 0; }
+.pet {
+  position: relative; display: block; width: min(24rem, 100%); aspect-ratio: 1; margin: -3.6rem auto 0; padding: 0;
+  border: 0; background: none; cursor: pointer; border-radius: 24px;
+}
+.pet video {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s;
+  -webkit-mask-image: radial-gradient(closest-side, #000 90%, transparent); mask-image: radial-gradient(closest-side, #000 90%, transparent);
+}
+.pet video.on { opacity: 1; }
+.pet.hop { animation: hop .6s; }
+@keyframes hop { 0%, 100% { transform: none } 12% { transform: scale(1.05, .93) } 50% { transform: translateY(-34px) scale(.96, 1.05) } 88% { transform: scale(1.04, .95) } }
+.panel { background: var(--deep); border-radius: 16px; padding: 1.1rem 1.35rem 1.25rem; text-align: left; position: relative; }
+.panel label { display: flex; justify-content: space-between; font-weight: 600; }
+.panel output { color: var(--mood); font-variant-numeric: tabular-nums; white-space: nowrap; }
+input[type=range] { width: 100%; height: 2.2rem; margin: .2rem 0 .4rem; accent-color: var(--mood); cursor: pointer; }
+.panel div { display: flex; flex-wrap: wrap; gap: .6rem; }
+.panel button { font: inherit; font-size: 1rem; color: var(--text); background: var(--raise); border: 0; border-radius: 8px; padding: .5rem 1rem; cursor: pointer; }
+.panel button:hover { background: #363b52; }
+.panel button[aria-pressed=true] { background: var(--mood); color: var(--ink); }
+
+.voice { background: var(--deep); padding-block: 5rem; }
+.voice .wrap { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; align-items: center; }
+.voice h2 + p { margin-top: 1rem; }
+.voice p + p { margin-top: .9rem; }
+.voice img, .life img { border-radius: 14px; }
+
+.life { padding-block: 5rem; }
+.life ul { list-style: none; margin: 2.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 3rem 2.5rem; }
+.life h3 { margin: 1rem 0 .3rem; }
+
+.trust { border-block: 1px solid var(--raise); padding-block: 4rem; display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.5rem 3rem; }
+.trust p + p { margin-top: .9rem; }
+
+.get { padding-block: 5rem; display: grid; grid-template-columns: 1fr 1.25fr; gap: 2.5rem 3rem; }
+.get .button { margin-top: 1.5rem; }
+.get ol { margin: 0; padding-left: 1.4rem; color: var(--soft); max-width: 36rem; }
+.get li { padding-left: .5rem; }
+.get li + li { margin-top: .9rem; }
+.get li::marker { color: var(--mood); font-weight: 700; }
+.get b { color: var(--text); font-weight: 600; }
+
+footer { background: var(--deep); padding-block: 2.2rem; color: var(--soft); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: .8rem 2rem; justify-content: space-between; }
+footer span { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+footer nav a { padding: 0; }
+
+@media (max-width: 52rem) {
+  .hero, .voice .wrap, .trust, .get { grid-template-columns: 1fr; }
+  .hero { padding-bottom: 3.5rem; }
+  .voice, .life, .get { padding-block: 3.5rem; }
+  .pet { width: min(20rem, 100%); }
+}
+@media (max-width: 36rem) { .life ul { grid-template-columns: 1fr; } header nav a:first-child { display: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .pet.hop { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <a class="brand" href="#top"><img src="site/icon.png" width="36" height="36" alt="">Byte</a>
+  <nav aria-label="Main"><a href="#download">How to install</a><a href="https://github.com/mohamedafsir/byte">GitHub</a></nav>
+</header>
+
+<main id="top">
+<section class="wrap hero">
+  <div>
+    <h1>The furry pet that shows how your PC feels</h1>
+    <p>Byte lives on your Windows desktop. It smiles when your PC is calm, sweats when it works hard, and steams when it gets too much.</p>
+    <a class="button" href="https://github.com/mohamedafsir/byte/releases/latest/download/Byte.exe">Download Byte for Windows</a>
+    <small>Free, about 7 MB, for Windows 10 and 11 (64-bit)</small>
+  </div>
+  <div class="stage">
+    <div class="bubble" id="bubble" aria-live="polite">Hi, I'm Byte! Your PC is nice and calm.</div>
+    <button class="pet" id="pet" type="button" aria-label="Click Byte to hear it talk">
+      <video class="on" data-mood="calm" src="site/calm.mp4" poster="site/calm.webp" muted loop playsinline></video>
+      <video data-mood="busy" src="site/busy.mp4" poster="site/busy.webp" preload="none" muted loop playsinline></video>
+      <video data-mood="stressed" src="site/stressed.mp4" poster="site/stressed.webp" preload="none" muted loop playsinline></video>
+      <video data-mood="hot" src="site/hot.mp4" poster="site/hot.webp" preload="none" muted loop playsinline></video>
+      <video data-mood="asleep" src="site/asleep.mp4" poster="site/asleep.webp" preload="none" muted loop playsinline></video>
+    </button>
+    <div class="panel">
+      <label for="cpu"><span>Drag to make the PC work harder</span><output id="value" for="cpu">CPU 12%</output></label>
+      <input id="cpu" type="range" min="0" max="100" value="12">
+      <div><button id="hear" type="button">Hear Byte talk</button><button id="nap" type="button" aria-pressed="false">Walk away from the PC</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="voice">
+  <div class="wrap">
+    <div>
+      <h2>It can talk to you</h2>
+      <p>Byte speaks warnings, reminders and the weather for your city out loud. Small talk stays in its speech bubble.</p>
+      <p>The voice is an extra 15 MB download inside Byte. After that it's made on your own PC, without internet. You can turn off the voice, the little sounds or both.</p>
+    </div>
+    <img src="images/voice.png" width="1600" height="900" loading="lazy" alt="Byte telling the weather in Colombo, next to its voice settings">
+  </div>
+</section>
+
+<section class="wrap life">
+  <h2>Small, helpful and all yours</h2>
+  <ul>
+    <li><img src="images/alert.png" width="880" height="520" loading="lazy" alt="Byte warning that the C: drive has little free space"><h3>Warns you in time</h3><p>Byte tells you when a drive or your memory is nearly full. It can remind you to drink water or take a break too.</p></li>
+    <li><img src="images/menu.png" width="880" height="520" loading="lazy" alt="Byte's right-click menu with live CPU, memory and disk numbers"><h3>Shows what's slowing you down</h3><p>Right-click Byte for live numbers and your busiest app, without opening Task Manager.</p></li>
+    <li><img src="images/colors.png" width="880" height="520" loading="lazy" alt="Byte in pink, violet, blue and gold with different fur"><h3>Changes color and fur</h3><p>Let the color follow Byte's mood, pick your own, or go rainbow. Fur length and thickness are up to you.</p></li>
+    <li><img src="images/sizes.png" width="880" height="520" loading="lazy" alt="Byte at 50, 100 and 175 percent size"><h3>Stays out of your way</h3><p>Go from a tiny 50% to a huge 250%. Clicks pass straight through the empty space around Byte.</p></li>
+  </ul>
+</section>
+
+<section class="wrap trust">
+  <h2>Private, and open to check</h2>
+  <div>
+    <p>What Byte reads about your PC stays on your PC. There are no ads, no tracking and no accounts.</p>
+    <p>Byte is built with Rust and is open source, so anyone can <a href="https://github.com/mohamedafsir/byte">read the code on GitHub</a>.</p>
+  </div>
+</section>
+
+<section class="wrap get" id="download">
+  <div>
+    <h2>Bring Byte home</h2>
+    <a class="button" href="https://github.com/mohamedafsir/byte/releases/latest/download/Byte.exe">Download Byte for Windows</a>
+    <small>Free, and no admin rights needed</small>
+  </div>
+  <ol>
+    <li><b>Open Byte.exe.</b> It installs itself and appears above your taskbar.</li>
+    <li><b>If Windows shows a warning,</b> that's because Byte isn't code-signed yet. If you trust the download, choose More info, then Run anyway.</li>
+    <li><b>Want to hear it?</b> Right-click Byte, open Settings, go to Talking and press Download voice.</li>
+    <li><b>Changed your mind?</b> Remove Byte in Windows Settings, under Installed apps.</li>
+  </ol>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Made with love in Sri Lanka <img src="site/flag.png" width="28" height="14" alt="Sri Lankan flag"> by Mohamed Afsir</span>
+    <nav aria-label="More"><a href="https://github.com/mohamedafsir/byte">GitHub</a><a href="https://github.com/mohamedafsir/byte/issues">Report a problem</a><a href="https://github.com/mohamedafsir/byte#-thanks">Credits</a></nav>
+  </div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const lines = {
+  calm: "Hi, I'm Byte! Your PC is nice and calm.",
+  busy: "Working hard over here!",
+  stressed: "So much work! Maybe close something?",
+  hot: "I'm melting! Your PC is too hot!",
+  asleep: "Shh. I'm having a little nap."
+};
+const names = { calm: "calm", busy: "busy", stressed: "stressed", hot: "overheating", asleep: "asleep" };
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const films = [...document.querySelectorAll(".pet video")];
+const voice = new Audio();
+let mood = "calm", napping = false;
+
+function play() {
+  for (const f of films) {
+    const on = f.dataset.mood === mood;
+    f.classList.toggle("on", on);
+    if (on && !still.matches) f.play().catch(() => {}); else f.pause();
+  }
+}
+function update() {
+  const cpu = +$("cpu").value;
+  // The same limits as in the app.
+  const next = napping ? "asleep" : cpu > 90 ? "hot" : cpu > 70 ? "stressed" : cpu > 35 ? "busy" : "calm";
+  $("value").textContent = `CPU ${cpu}%`;
+  $("cpu").setAttribute("aria-valuetext", `${cpu} percent, Byte is ${names[next]}`);
+  $("nap").setAttribute("aria-pressed", napping);
+  $("nap").textContent = napping ? "Come back to the PC" : "Walk away from the PC";
+  if (next === mood) return;
+  mood = next;
+  document.documentElement.dataset.mood = mood;
+  $("bubble").textContent = lines[mood];
+  voice.pause();
+  play();
+}
+function talk() {
+  voice.src = `site/${mood}.mp3`;
+  voice.play().catch(() => {});
+  $("pet").classList.remove("hop");
+  void $("pet").offsetWidth;
+  if (mood !== "asleep") $("pet").classList.add("hop");
+}
+$("cpu").addEventListener("input", () => { napping = false; update(); });
+$("nap").addEventListener("click", () => { napping = !napping; if (napping) $("cpu").value = 4; update(); });
+$("hear").addEventListener("click", talk);
+$("pet").addEventListener("click", talk);
+still.addEventListener("change", play);
+// Load the other moods once the page itself is ready.
+addEventListener("load", () => { if (!still.matches) films.forEach(f => f.preload = "auto"); });
+update();
+play();
+</script>
+</body>
+</html>
