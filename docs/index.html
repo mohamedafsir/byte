@@ -63,6 +63,7 @@ nav a:hover { color: var(--text); }
 }
 .button:hover { filter: brightness(1.12); }
 .hero small, .get small { display: block; margin-top: .8rem; color: var(--soft); font-size: .95rem; }
+.hero .version, .get .version { margin-top: .2rem; min-height: 1.6em; }
 
 .stage { text-align: center; }
 .bubble {
@@ -140,6 +141,7 @@ footer nav a { padding: 0; }
     <p>Byte lives on your Windows desktop. It smiles when your PC is calm, sweats when it works hard, and steams when it gets too much.</p>
     <a class="button" href="https://github.com/mohamedafsir/byte/releases/latest/download/Byte.exe">Download Byte for Windows</a>
     <small>Free, about 7 MB, for Windows 10 and 11 (64-bit)</small>
+    <small class="version"></small>
   </div>
   <div class="stage">
     <div class="bubble" id="bubble" aria-live="polite">Hi, I'm Byte! Your PC is nice and calm.</div>
@@ -192,6 +194,7 @@ footer nav a { padding: 0; }
     <h2>Bring Byte home</h2>
     <a class="button" href="https://github.com/mohamedafsir/byte/releases/latest/download/Byte.exe">Download Byte for Windows</a>
     <small>Free, and no admin rights needed</small>
+    <small class="version"></small>
   </div>
   <ol>
     <li><b>Open Byte.exe.</b> It installs itself and appears above your taskbar.</li>
@@ -262,6 +265,14 @@ still.addEventListener("change", play);
 addEventListener("load", () => { if (!still.matches) films.forEach(f => f.preload = "auto"); });
 update();
 play();
+// The newest version, straight from GitHub. The line stays empty if GitHub can't be reached.
+fetch("https://api.github.com/repos/mohamedafsir/byte/releases/latest")
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(r => {
+    const version = /^v?(\d+(\.\d+)+)$/.exec(r.tag_name)?.[1];
+    if (version) document.querySelectorAll(".version").forEach(e => e.textContent = `Version ${version}`);
+  })
+  .catch(() => {});
 </script>
 </body>
 </html>
