@@ -64,6 +64,17 @@ pub fn is_installed() -> bool {
     installed_exe().is_some_and(|p| p.exists())
 }
 
+/// Copies a file, but not the "came from the internet" mark that browsers put on downloads. Windows
+/// already asked about the download when it was opened; with the mark on the installed copy it would
+/// ask again every time Byte starts with Windows.
+fn put_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::copy(from, to)?;
+    let mut mark = to.as_os_str().to_owned();
+    mark.push(":Zone.Identifier");
+    let _ = std::fs::remove_file(mark); // usually there is none
+    Ok(())
+}
+
 /// Copies this .exe into place and registers it. Returns the installed exe's path.
 pub fn install() -> Result<PathBuf, String> {
     let src = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -75,8 +86,8 @@ pub fn install() -> Result<PathBuf, String> {
     // An older Byte may be running from the install folder: stop it so the file can be replaced.
     stop_other_bytes();
     let mut last_err = String::new();
-    let copied = (0..20).any(|_| match std::fs::copy(&src, &dst) {
-        Ok(_) => true,
+    let copied = (0..20).any(|_| match put_file(&src, &dst) {
+        Ok(()) => true,
         Err(e) => {
             last_err = e.to_string();
             std::thread::sleep(std::time::Duration::from_millis(250));
@@ -93,7 +104,7 @@ pub fn install() -> Result<PathBuf, String> {
     if new_voice.exists() {
         // The old one leaves by itself right after Byte does.
         let copied = (0..20).any(|_| {
-            let ok = std::fs::copy(&new_voice, &voice).is_ok();
+            let ok = put_file(&new_voice, &voice).is_ok();
             if !ok {
                 std::thread::sleep(std::time::Duration::from_millis(250));
             }
@@ -110,7 +121,7 @@ pub fn install() -> Result<PathBuf, String> {
     key.set_str("DisplayName", "Byte (desktop pet)");
     key.set_str("DisplayIcon", &format!("{exe},0"));
     key.set_str("DisplayVersion", VERSION);
-    key.set_str("Publisher", "Byte");
+    key.set_str("Publisher", crate::AUTHOR_NAME);
     key.set_str("InstallLocation", &dir.to_string_lossy());
     key.set_str("UninstallString", &format!("\"{exe}\" --uninstall"));
     key.set_str("QuietUninstallString", &format!("\"{exe}\" --uninstall --quiet"));
@@ -331,4 +342,32 @@ fn key_exists(path: &str) -> bool {
 
 fn delete_tree(path: &str) {
     unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(path).as_ptr()) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_copy_has_no_internet_mark() {
+        let dir = std::env::temp_dir().join(format!("byte-mark-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("download.exe"), dir.join("installed.exe"));
+        let mark = |p: &Path| PathBuf::from(format!("{}:Zone.Identifier", p.display()));
+        std::fs::write(&from, b"MZ new").unwrap();
+        std::fs::write(mark(&from), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+        // Once into an empty folder, and once over an older copy that still has the mark.
+        for old in [false, true] {
+            if old {
+                std::fs::write(&to, b"MZ old").unwrap();
+                std::fs::write(mark(&to), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+            }
+            put_file(&from, &to).unwrap();
+            assert_eq!(std::fs::read(&to).unwrap(), b"MZ new");
+            assert!(std::fs::read(mark(&to)).is_err());
+        }
+        // The download itself keeps its mark.
+        assert!(std::fs::read(mark(&from)).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -7,6 +7,8 @@ fn main() {
         res.set_icon("assets/icon.ico")
             .set("ProductName", "Byte")
             .set("FileDescription", "Byte desktop pet")
+            .set("CompanyName", "Mohamed Afsir")
+            .set("LegalCopyright", "Mohamed Afsir")
             .set("OriginalFilename", "Byte.exe");
         res.compile().expect("could not embed the Windows icon (is the Windows SDK installed?)");
     }
