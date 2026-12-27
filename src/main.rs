@@ -592,6 +592,8 @@ struct Pet {
     /// Clicks currently go through the empty part of the window to whatever is behind it.
     passthrough: bool,
     updater: update::Updater,
+    /// "Later" was pressed in the update popup; it comes back the next time Settings opens.
+    update_later: bool,
     voice: voice::Voice,
     /// Seconds until Byte gets its voice by itself, after installing.
     next_voice_try: f32,
@@ -674,6 +676,7 @@ impl Pet {
             signal,
             passthrough: false,
             updater: update::Updater::new(),
+            update_later: false,
             voice: voice::Voice::new(),
             next_voice_try: 10.0,
             weather: weather::Weather::new(),
@@ -967,7 +970,8 @@ impl Pet {
         if free_to_talk {
             match self.updater.take_news() {
                 Some(update::News::Available(v)) => {
-                    self.tell(format!("A new version of me is out: {v}! Right-click me to update."), 10.0);
+                    self.sound(Sound::Chime);
+                    self.tell(format!("New update available! Byte {v} is out. Right-click me to update."), 15.0);
                     return;
                 }
                 Some(update::News::Failed(why)) => {
@@ -1683,7 +1687,11 @@ impl Pet {
     fn settings_window(&mut self, ctx: &egui::Context) {
         if !self.show_settings {
             self.settings_place = None;
+            self.update_later = false;
             return;
+        }
+        if self.settings_place.is_none() && self.settings.update_check {
+            self.updater.check_if_old();
         }
         let ppp = self.ppp;
         let place = *self.settings_place.get_or_insert_with(|| {
@@ -1706,6 +1714,7 @@ impl Pet {
             }
             about::apply_look(ui);
             egui::CentralPanel::default().frame(about::window_frame()).show(ui, |ui| self.settings_ui(ui));
+            self.update_popup(ui);
         });
     }
 

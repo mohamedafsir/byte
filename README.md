@@ -106,7 +106,7 @@ Byte goes online for these things only:
 
 | What | When | What is sent |
 | --- | --- | --- |
-| **Updates** from GitHub | When it starts and twice a day. Turn it off on the App page. | Nothing about you |
+| **Updates** from GitHub | When it starts, every hour and when you open Settings. Turn it off on the App page. | Nothing about you |
 | **The voice** from GitHub | Once, after installing. Untick Speak out loud first if you don't want it. | Nothing about you |
 | **The weather** from [Open-Meteo](https://open-meteo.com) | Off until you pick a city | The city you type and where it is |
 

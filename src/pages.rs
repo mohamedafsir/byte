@@ -392,7 +392,7 @@ impl Pet {
                     win::open_url(&new.page);
                 }
             }
-            r.switch(Icon::Clock, "Check automatically", "At start and twice a day. Nothing is installed until you say so.", &mut self.settings.update_check);
+            r.switch(Icon::Clock, "Check automatically", "At start and every hour. Nothing is installed until you say so.", &mut self.settings.update_check);
         });
         if pressed {
             self.press_update(action);

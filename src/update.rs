@@ -14,8 +14,12 @@ pub const REPO: &str = "mohamedafsir/byte";
 const ASSET: &str = "Byte.exe";
 /// Byte-voice.exe, cut in two so that each upload stays small.
 const VOICE_PARTS: [&str; 2] = ["Byte-voice.1.bin", "Byte-voice.2.bin"];
-const CHECK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
-const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
+const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+/// Opening Settings looks again, unless the last check was more recent than this.
+const STILL_FRESH: Duration = Duration::from_secs(5 * 60);
+/// Until the user updates, Byte brings it up again after this long.
+const REMIND_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 const MAX_INFO: usize = 4 << 20;
 const MAX_EXE: usize = 200 << 20;
 const DAMAGED: &str = "The download was damaged, so it was not installed.";
@@ -51,8 +55,9 @@ pub enum State {
 pub struct Updater {
     state: Arc<Mutex<State>>,
     next_check: Instant,
-    /// Version Byte already spoke about, so it only says it once.
-    announced: Option<String>,
+    last_check: Option<Instant>,
+    /// The version Byte last spoke about, and when.
+    announced: Option<(String, Instant)>,
     /// The user pressed Update, so tell them if it fails.
     updating: bool,
 }
@@ -68,6 +73,7 @@ impl Updater {
         Self {
             state: Arc::new(Mutex::new(State::Idle)),
             next_check: Instant::now() + Duration::from_secs(8),
+            last_check: None,
             announced: None,
             updating: false,
         }
@@ -92,9 +98,17 @@ impl Updater {
         }
     }
 
+    /// For when Settings opens: looks again unless it only just did.
+    pub fn check_if_old(&mut self) {
+        if self.last_check.is_none_or(|t| t.elapsed() >= STILL_FRESH) {
+            self.check();
+        }
+    }
+
     /// Looks for a newer release in the background.
     pub fn check(&mut self) {
-        self.next_check = Instant::now() + CHECK_EVERY;
+        self.next_check = Instant::now() + check_every();
+        self.last_check = Some(Instant::now());
         {
             let mut state = lock(&self.state);
             if matches!(*state, State::Checking | State::Available(_) | State::Downloading(..) | State::Installing(_)) {
@@ -137,11 +151,11 @@ impl Updater {
         });
     }
 
-    /// Returns each piece of news once.
+    /// Returns each piece of news once. A waiting update comes up again after a while.
     pub fn take_news(&mut self) -> Option<News> {
         match self.state() {
-            State::Available(r) if self.announced.as_ref() != Some(&r.version) => {
-                self.announced = Some(r.version.clone());
+            State::Available(r) if worth_saying(&self.announced, &r.version, Instant::now()) => {
+                self.announced = Some((r.version.clone(), Instant::now()));
                 Some(News::Available(r.version))
             }
             State::Failed(e) => {
@@ -151,6 +165,18 @@ impl Updater {
             _ => None,
         }
     }
+}
+
+fn worth_saying(announced: &Option<(String, Instant)>, version: &str, now: Instant) -> bool {
+    announced.as_ref().is_none_or(|(v, at)| v != version || now.duration_since(*at) >= REMIND_EVERY)
+}
+
+fn check_every() -> Duration {
+    #[cfg(feature = "dev")]
+    if let Some(secs) = std::env::var("BYTE_CHECK_EVERY").ok().and_then(|s| s.parse().ok()) {
+        return Duration::from_secs(secs);
+    }
+    CHECK_EVERY
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -346,5 +372,21 @@ pub fn http_get(url: &str, max: usize, progress: impl Fn(usize)) -> Result<(u32,
             }
             progress(body.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_waiting_update_is_mentioned_again_after_a_while() {
+        let said = Instant::now();
+        let before = Some(("2.1.2".to_string(), said));
+        assert!(worth_saying(&None, "2.1.2", said));
+        assert!(!worth_saying(&before, "2.1.2", said + Duration::from_secs(60)));
+        assert!(worth_saying(&before, "2.1.2", said + REMIND_EVERY));
+        // A newer one is news right away.
+        assert!(worth_saying(&before, "2.1.3", said + Duration::from_secs(60)));
     }
 }

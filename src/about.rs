@@ -828,6 +828,49 @@ impl Pet {
         }
     }
 
+    /// Shown over the Settings window while a new version is waiting.
+    pub fn update_popup(&mut self, ui: &mut Ui) {
+        let Some(new) = self.updater.available().filter(|_| !self.update_later) else { return };
+        let width = (ui.ctx().content_rect().width() - 80.0).min(400.0);
+        let frame = egui::Frame::new().fill(CARD).stroke(Stroke::new(1.0, Color32::from_rgb(70, 70, 72))).corner_radius(10.0).inner_margin(20.0);
+        let popup = egui::Modal::new(egui::Id::unique("update-popup")).backdrop_color(Color32::from_black_alpha(150)).frame(frame).show(ui.ctx(), |ui| {
+            apply_look(ui);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.set_width(width);
+            let rect = full_row(ui, 112.0);
+            self.about_pet(ui, rect.min + vec2(46.0, 106.0));
+            let x = rect.left() + 106.0;
+            let p = ui.painter();
+            one_line(p, pos2(x, rect.top() + 21.0), "New update available!", bold(20.0), TEXT, rect.right() - x);
+            one_line(p, pos2(x, rect.top() + 49.0), &format!("Byte {} is out. You have {}.", new.version, install::VERSION), font(14.0), TEXT, rect.right() - x);
+            let more = p.layout("Byte closes for a moment and comes back updated. Your settings stay.".into(), font(13.0), DIM, rect.right() - x);
+            p.galley(pos2(x, rect.top() + 64.0), more, DIM);
+            ui.add_space(16.0);
+            let row = full_row(ui, 34.0);
+            let mut pressed = "";
+            let mut right = row.right();
+            for (text, blue) in [("Update now", true), ("Later", false), ("What's new", false)] {
+                let w = button_width(ui, text, false);
+                let at = if text == "What's new" { row.left() } else { right - w };
+                if button(ui, Rect::from_min_size(pos2(at, row.top()), vec2(w, 34.0)), text, text, None, blue) {
+                    pressed = text;
+                }
+                right -= w + 8.0;
+            }
+            pressed
+        });
+        match popup.inner {
+            "Update now" => {
+                self.tab = crate::Tab::App; // shows how far the download is
+                self.start_update();
+            }
+            "What's new" => win::open_url(&new.page),
+            "Later" => self.update_later = true,
+            _ if popup.should_close() => self.update_later = true,
+            _ => {}
+        }
+    }
+
     pub fn press_update(&mut self, action: &str) {
         match action {
             "Update now" => self.start_update(),
