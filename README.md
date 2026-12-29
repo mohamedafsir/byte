@@ -23,6 +23,25 @@ It's written in Rust, comes as one small `.exe`, and needs no admin rights. New 
 
 ![Byte saying hello, next to its Settings window](docs/images/hero.png)
 
+## 🎬 Meet Byte in 32 seconds
+
+<table>
+<tr>
+<td width="300"><a href="https://mohamedafsir.github.io/byte/#video"><img src="docs/images/video.png" width="280" alt="Play the video: Byte says hello from a computer screen"></a></td>
+<td>
+<b>A furry little pet that lives on your PC, and it can talk!</b>
+<ul>
+<li>Shows how your PC feels: calm, busy, or melting at 97%</li>
+<li>Tells you the weather</li>
+<li>Reminds you to drink water</li>
+<li>Changes its color, size and fur</li>
+<li>Takes a nap when you're away</li>
+</ul>
+<a href="https://mohamedafsir.github.io/byte/#video"><b>Watch the video with sound</b></a>
+</td>
+</tr>
+</table>
+
 ## 🌡️ Moods
 
 ![Byte's five moods: calm, busy, stressed, overheating and asleep](docs/images/moods.png)

@@ -91,6 +91,13 @@ input[type=range] { width: 100%; height: 2.2rem; margin: .2rem 0 .4rem; accent-c
 .panel button:hover { background: #363b52; }
 .panel button[aria-pressed=true] { background: var(--mood); color: var(--ink); }
 
+.watch { padding-bottom: 5rem; display: grid; grid-template-columns: 1fr 1.25fr; gap: 2.5rem 3rem; align-items: center; }
+.watch video { width: min(21rem, 100%); height: auto; aspect-ratio: 9 / 16; border-radius: 18px; background: var(--deep); display: block; margin-inline: auto; }
+.watch h2 + p { margin-top: 1rem; }
+.watch ul { margin: 1.2rem 0 0; padding-left: 1.2rem; color: var(--soft); }
+.watch li + li { margin-top: .4rem; }
+.watch li::marker { color: var(--mood); }
+
 .voice { background: var(--deep); padding-block: 5rem; }
 .voice .wrap { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; align-items: center; }
 .voice h2 + p { margin-top: 1rem; }
@@ -118,9 +125,10 @@ footer span { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: 
 footer nav a { padding: 0; }
 
 @media (max-width: 52rem) {
-  .hero, .voice .wrap, .trust, .get { grid-template-columns: 1fr; }
+  .hero, .watch, .voice .wrap, .trust, .get { grid-template-columns: 1fr; }
   .hero { padding-bottom: 3.5rem; }
   .voice, .life, .get { padding-block: 3.5rem; }
+  .watch { padding-bottom: 3.5rem; }
   .pet { width: min(20rem, 100%); }
 }
 @media (max-width: 36rem) { .life ul { grid-template-columns: 1fr; } header nav a:first-child { display: none; } }
@@ -158,6 +166,20 @@ footer nav a { padding: 0; }
       <div><button id="hear" type="button">Hear Byte talk</button><button id="nap" type="button" aria-pressed="false">Walk away from the PC</button></div>
     </div>
   </div>
+</section>
+
+<section class="wrap watch" id="video">
+  <div>
+    <h2>Meet Byte in 32 seconds</h2>
+    <p>A furry little pet that lives on your PC, and it can talk! Turn the sound on to hear its real voice.</p>
+    <ul>
+      <li>Shows how your PC feels: calm, busy, or melting at 97%</li>
+      <li>Tells you the weather and reminds you to drink water</li>
+      <li>Changes its color, size and fur</li>
+      <li>Takes a nap when you're away</li>
+    </ul>
+  </div>
+  <video src="site/video.mp4" poster="site/video.webp" width="1080" height="1920" preload="none" controls playsinline aria-label="Byte introduces itself. Everything it says is written in its speech bubble."></video>
 </section>
 
 <section class="voice">
